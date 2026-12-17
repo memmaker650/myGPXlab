@@ -343,6 +343,8 @@ class myGPXlab(toga.App):
             lines = [
                 f"Distancia: {format_distance(st.distance_m)}",
                 f"Puntos: {st.num_points}   Segmentos: {len(t.segments)}",
+                f"Recorrido: {t.shape.label}"
+                + ("  (con sentido en el mapa)" if t.shape.shows_direction else ""),
             ]
             if t.has_elevation:
                 lines.append(f"Desnivel: ↗ {st.gain_m:.0f} m   ↘ {st.loss_m:.0f} m")

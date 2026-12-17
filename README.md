@@ -24,6 +24,19 @@ Está hecha en Python 3.14 con [Toga](https://toga.beeware.org/) y se empaqueta 
   altitud, distancia, hora y coordenadas.
 - Capas: OpenStreetMap, OpenTopoMap, CyclOSM y satélite (Esri).
 - Al hacer clic en una ruta del mapa, se selecciona.
+- Flechas de sentido (`--->-->-->--`) en las rutas circulares y lineales, para ver por
+  dónde se empieza. Las rutas de ida y vuelta por el mismo camino se dibujan con una
+  línea lisa, porque las flechas de ida y de vuelta se pisarían.
+
+### Tipo de recorrido
+
+- **Lineal:** inicio y fin separados al menos 3 km.
+- **Ida y vuelta:** inicio y fin a menos de 3 km y al menos el 60 % de la vuelta pasa
+  a menos de 60 m del camino de ida.
+- **Circular:** el resto (inicio y fin a menos de 3 km y la vuelta por otro camino).
+
+Los umbrales están en `src/myGPXlab/gpx.py` (`LINEAR_MIN_START_END_M`,
+`OUT_AND_BACK_TOLERANCE_M`, `OUT_AND_BACK_MIN_OVERLAP`).
 
 ### Perfil de elevación
 

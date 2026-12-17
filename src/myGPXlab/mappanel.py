@@ -104,10 +104,59 @@ function refreshPoints() {
 }
 map.on('zoomend', refreshPoints);
 
+// --- Flechas de sentido: ">" repartidos a lo largo de la línea ------------
+const ARROW_SPACING_PX = 90;   // separación entre flechas en pantalla
+const ARROW_SIZE_PX = 6;       // medio tamaño de cada flecha
+
+function buildArrows(t) {
+  t.arrows.clearLayers();
+  if (!t.showArrows) return;
+  const sel = (t.id === selectedId);
+  const zoom = map.getZoom();
+  t.segLatLngs.forEach(latlngs => {
+    const pts = latlngs.map(ll => map.project(ll, zoom));
+    let next = ARROW_SPACING_PX / 2;   // distancia a la siguiente flecha
+    let walked = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len === 0) continue;
+      const ux = dx / len, uy = dy / len;          // dirección del tramo
+      const px = -uy, py = ux;                      // perpendicular
+      while (next <= walked + len) {
+        const f = (next - walked) / len;
+        const tip = L.point(a.x + dx * f + ux * ARROW_SIZE_PX, a.y + dy * f + uy * ARROW_SIZE_PX);
+        const back = L.point(tip.x - ux * ARROW_SIZE_PX * 2, tip.y - uy * ARROW_SIZE_PX * 2);
+        const chevron = [
+          L.point(back.x + px * ARROW_SIZE_PX, back.y + py * ARROW_SIZE_PX),
+          tip,
+          L.point(back.x - px * ARROW_SIZE_PX, back.y - py * ARROW_SIZE_PX),
+        ].map(q => map.unproject(q, zoom));
+        // Halo blanco debajo y flecha del color de la ruta encima.
+        t.arrows.addLayer(L.polyline(chevron, {
+          color: '#ffffff', weight: sel ? 6 : 5, opacity: 0.9, interactive: false,
+          lineCap: 'round', lineJoin: 'round' }));
+        t.arrows.addLayer(L.polyline(chevron, {
+          color: t.color, weight: sel ? 3 : 2.5, opacity: 1, interactive: false,
+          lineCap: 'round', lineJoin: 'round' }));
+        next += ARROW_SPACING_PX;
+      }
+      walked += len;
+    }
+  });
+}
+
+function rebuildAllArrows() {
+  for (const id in tracks) buildArrows(tracks[id]);
+}
+map.on('zoomend', rebuildAllArrows);
+
 function styleTrack(t) {
   const sel = (t.id === selectedId);
   t.lines.forEach(l => l.setStyle({ color: t.color, weight: sel ? 6 : 4, opacity: sel ? 1 : 0.8 }));
   t.points.eachLayer(m => m.setStyle({ color: t.color }));
+  buildArrows(t);
   if (sel && t.visible) t.group.bringToFront();
 }
 
@@ -115,8 +164,10 @@ window.gpx = {
   addTrack(data) {
     this.removeTrack(data.id);
     const t = { id: data.id, name: data.name, color: data.color, visible: true,
-                npoints: 0, lines: [] };
+                npoints: 0, lines: [], showArrows: !!data.arrows,
+                segLatLngs: data.segments.map(seg => seg.map(p => L.latLng(p[0], p[1]))) };
     t.group = L.featureGroup();
+    t.arrows = L.featureGroup();
     t.points = L.layerGroup();
     let idx = 0;
     data.segments.forEach(seg => {
@@ -148,8 +199,10 @@ window.gpx = {
         '<span class="wpt-label">' + esc(w[2] || 'Waypoint') + '</span>' +
         (w[3] !== null ? '<br>' + w[3].toFixed(0) + ' m' : '')));
     });
+    t.group.addLayer(t.arrows);
     t.group.addTo(map);
     tracks[data.id] = t;
+    buildArrows(t);
     refreshPoints();
   },
   removeTrack(id) {
@@ -203,6 +256,7 @@ window.gpx = {
     // Útil para depurar desde Python: evaluate_javascript('gpx.state()')
     return JSON.stringify({ zoom: map.getZoom(), center: map.getCenter(), selected: selectedId,
       tracks: Object.values(tracks).map(t => ({ id: t.id, visible: t.visible, points: t.npoints,
+        shape: t.showArrows ? 'arrows' : 'plain', arrows: t.arrows.getLayers().length / 2,
         pointsShown: map.hasLayer(t.points) })) });
   },
 };
@@ -237,6 +291,8 @@ def _track_payload(track_id: int, track: GpxTrack, color: str) -> dict:
         "color": color,
         "segments": segments,
         "waypoints": [[w.lat, w.lon, w.name, w.ele] for w in track.waypoints],
+        # Flechas de sentido: rutas lineales y circulares, no las de ida y vuelta.
+        "arrows": track.shape.shows_direction,
     }
 
 

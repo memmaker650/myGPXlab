@@ -78,6 +78,41 @@ _NUMERIC_TYPES = {
 }
 
 
+# Tipo de recorrido
+# ------------------
+# Una ruta es lineal si inicio y fin están separados al menos esta distancia;
+# por debajo se trata como cerrada (circular o ida y vuelta), para no tomar por
+# lineal una ruta circular que acaba un poco lejos de la salida.
+LINEAR_MIN_START_END_M = 3000.0
+# Para distinguir "ida y vuelta por el mismo camino" de "circular": un punto de
+# la vuelta coincide con la ida si está a menos de esta distancia de ella...
+OUT_AND_BACK_TOLERANCE_M = 60.0
+# ...y la ruta es de ida y vuelta si coincide al menos esta fracción de la vuelta.
+OUT_AND_BACK_MIN_OVERLAP = 0.6
+
+
+class RouteShape(Enum):
+    LINEAR = "linear"
+    LOOP = "loop"
+    OUT_AND_BACK = "out_and_back"
+    UNKNOWN = "unknown"
+
+    @property
+    def label(self) -> str:
+        return {
+            RouteShape.LINEAR: "Lineal",
+            RouteShape.LOOP: "Circular",
+            RouteShape.OUT_AND_BACK: "Ida y vuelta",
+            RouteShape.UNKNOWN: "Sin determinar",
+        }[self]
+
+    @property
+    def shows_direction(self) -> bool:
+        """En el mapa se marca el sentido salvo en las rutas de ida y vuelta,
+        donde las flechas de ida y de vuelta se solaparían."""
+        return self in (RouteShape.LINEAR, RouteShape.LOOP)
+
+
 @dataclass(slots=True)
 class TrackPoint:
     lat: float
@@ -133,6 +168,7 @@ class GpxTrack:
     segments: list[list[TrackPoint]] = field(default_factory=list)
     waypoints: list[Waypoint] = field(default_factory=list)
     activity: Activity = Activity.UNKNOWN
+    shape: RouteShape = RouteShape.UNKNOWN
     type_text: str = ""
     stats: TrackStats = field(default_factory=TrackStats)
 
@@ -303,6 +339,73 @@ def _compute(track: GpxTrack) -> None:
     track._cumulative = cumulative
 
 
+def _return_overlap(
+    points: list[TrackPoint],
+    cumulative: list[float],
+    tolerance: float = OUT_AND_BACK_TOLERANCE_M,
+) -> float:
+    """Fracción de los puntos de la segunda mitad (la "vuelta") que pasan a
+    menos de `tolerance` metros del recorrido de la primera mitad (la "ida")."""
+    total = cumulative[-1]
+    half = total / 2
+    lat0 = math.radians(points[0].lat)
+    m_per_deg_lat = 111_320.0
+    m_per_deg_lon = 111_320.0 * math.cos(lat0)
+
+    def xy(lat: float, lon: float) -> tuple[float, float]:
+        return lon * m_per_deg_lon, lat * m_per_deg_lat
+
+    # Rejilla con los puntos de la ida, densificada para que los tramos largos
+    # entre dos puntos GPS también cuenten.
+    grid: dict[tuple[int, int], list[tuple[float, float]]] = {}
+
+    def insert(x: float, y: float) -> None:
+        grid.setdefault((int(x // tolerance), int(y // tolerance)), []).append((x, y))
+
+    step = tolerance / 2
+    outbound = [(p, d) for p, d in zip(points, cumulative) if d <= half]
+    for (a, _), (b, _) in zip(outbound, outbound[1:]):
+        ax, ay = xy(a.lat, a.lon)
+        bx, by = xy(b.lat, b.lon)
+        n = max(1, math.ceil(math.hypot(bx - ax, by - ay) / step))
+        for k in range(n):
+            f = k / n
+            insert(ax + (bx - ax) * f, ay + (by - ay) * f)
+    if outbound:
+        insert(*xy(outbound[-1][0].lat, outbound[-1][0].lon))
+
+    ret = [p for p, d in zip(points, cumulative) if d > half]
+    if not ret:
+        return 0.0
+    tol2 = tolerance * tolerance
+    hits = 0
+    for p in ret:
+        x, y = xy(p.lat, p.lon)
+        cx, cy = int(x // tolerance), int(y // tolerance)
+        if any(
+            (qx - x) ** 2 + (qy - y) ** 2 <= tol2
+            for i in (-1, 0, 1)
+            for j in (-1, 0, 1)
+            for qx, qy in grid.get((cx + i, cy + j), ())
+        ):
+            hits += 1
+    return hits / len(ret)
+
+
+def classify_shape(track: GpxTrack) -> RouteShape:
+    """Lineal, circular o de ida y vuelta por el mismo camino."""
+    points = track.points
+    cumulative = track.cumulative_distance
+    if len(points) < 3 or not cumulative or cumulative[-1] <= 0:
+        return RouteShape.UNKNOWN
+    start, end = points[0], points[-1]
+    if haversine_m(start.lat, start.lon, end.lat, end.lon) >= LINEAR_MIN_START_END_M:
+        return RouteShape.LINEAR
+    if _return_overlap(points, cumulative) >= OUT_AND_BACK_MIN_OVERLAP:
+        return RouteShape.OUT_AND_BACK
+    return RouteShape.LOOP
+
+
 def guess_activity(track: GpxTrack) -> Activity:
     """Deduce si la ruta es de bicicleta, carrera o a pie."""
     type_text = track.type_text.strip().lower()
@@ -399,6 +502,7 @@ def parse_gpx(source: str | Path | bytes, name: str | None = None) -> GpxTrack:
     )
     _compute(track)
     track.activity = guess_activity(track)
+    track.shape = classify_shape(track)
     return track
 
 

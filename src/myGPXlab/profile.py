@@ -197,7 +197,8 @@ class ProfileView:
             c.line_to(x, top + ph)
             c.stroke(color=GRID, line_width=1)
             label = f"{d:.1f}" if step < 1 else f"{d:.0f}"
-            self._text(label, x, top + ph + 12, align="center")
+            if x < left + pw - 30:  # deja sitio a la unidad "km"
+                self._text(label, x, top + ph + 12, align="center")
             d += step
         self._text("km", left + pw, top + ph + 12, align="right")
 
