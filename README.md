@@ -45,6 +45,8 @@ rutas que cuelgan de ellas, con los GPX completos (byte a byte, sin perder nada)
   rutas nuevas, eliminadas, movidas de carpeta o con otro color, actividad o visibilidad)
   y pregunta si continuar. Si no hay colección abierta, pide dónde guardarla.
 - **Guardar colección como…** (⇧⌘S) guarda en un fichero nuevo.
+- Tras guardar se muestra un resumen con las carpetas y rutas guardadas. En los
+  resúmenes, los recuentos correctos llevan 🟢 y los errores 🔴.
 - La colección abierta aparece en el título de la ventana. Hay un ejemplo en
   `tests/data/ejemplo.mgl`.
 

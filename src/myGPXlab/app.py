@@ -76,6 +76,10 @@ IS_MOBILE = toga.platform.current_platform in {"iOS", "android"}
 
 log = logging.getLogger("myGPXlab.app")
 
+# Líneas de recuento en los resúmenes de importar/guardar colección.
+OK_MARK = "\t🟢 "
+ERROR_MARK = "\t🔴 "
+
 
 def _set_tooltip(widget: toga.Widget, text: str) -> None:
     """Texto de ayuda al pasar el ratón (Toga no lo ofrece; solo en macOS)."""
@@ -600,20 +604,24 @@ class myGPXlab(toga.App):
         lines = [
             f"Colección «{path.name}»",
             "",
-            f"{stats['folders']} carpeta(s) importada(s)",
-            f"{stats['tracks']} ruta(s) importada(s)",
+            f"{OK_MARK}{stats['folders']} carpeta(s) importada(s)",
+            f"{OK_MARK}{stats['tracks']} ruta(s) importada(s)",
         ]
         if stats["merged"]:
-            lines.append(f"{stats['merged']} carpeta(s) ya existían: sus rutas se han añadido a ellas")
+            lines.append(
+                f"{OK_MARK}{stats['merged']} carpeta(s) ya existían: sus rutas se han añadido a ellas"
+            )
         if stats["skipped"]:
-            lines.append(f"{stats['skipped']} ruta(s) ya estaban en la app y no se han duplicado")
+            lines.append(
+                f"{OK_MARK}{stats['skipped']} ruta(s) ya estaban en la app y no se han duplicado"
+            )
         errors = [e.split(": ", 1) for e in result.folder_errors + result.track_errors]
         if errors:
             lines += [
                 "",
                 "Errores:",
-                f"{len(result.folder_errors)} carpeta(s) con error",
-                f"{len(result.track_errors)} ruta(s) con error",
+                f"{ERROR_MARK}{len(result.folder_errors)} carpeta(s) con error",
+                f"{ERROR_MARK}{len(result.track_errors)} ruta(s) con error",
             ]
         await ask(
             self,
@@ -716,6 +724,20 @@ class myGPXlab(toga.App):
         )
         self.set_collection(path)
         self.save_library()
+        await ask(
+            self,
+            "Colección guardada",
+            "\n".join(
+                [
+                    f"Colección «{path.name}»",
+                    "",
+                    f"{OK_MARK}{len(self.folders)} carpeta(s) guardada(s)",
+                    f"{OK_MARK}{len(self.tracks)} ruta(s) guardada(s)",
+                ]
+            ),
+            buttons=[("Cerrar", None)],
+            size=(460, 220),
+        )
 
     # ------------------------------------------------------------------
     # Carpetas
