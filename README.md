@@ -102,6 +102,12 @@ Los umbrales están en `src/myGPXlab/gpx.py` (`LINEAR_MIN_START_END_M`,
 - Al pulsar o arrastrar sobre el perfil aparece un cursor con la distancia y la altitud,
   y el mismo punto se marca en el mapa.
 
+- En las subidas de al menos 300 m de longitud, cada tramo se colorea según su pendiente:
+  verde 2–5 %, naranja 5–10 %, rojo 10–17 % y negro más del 17 %. Una subida puede
+  enlazar tramos de distinta pendiente y admite llanos o bajadas cortas (hasta 100 m y
+  5 m de desnivel) sin cortarse. La pendiente se mide en tramos de 100 m con la altitud
+  algo suavizada para quitar el ruido del GPS. Hay una leyenda arriba a la derecha.
+
 ### Tipo de actividad
 
 Se deduce de la etiqueta `<type>` del GPX, del nombre de la ruta o del fichero, o de la
@@ -122,6 +128,7 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
 - `src/myGPXlab/mappanel.py`: mapa con Leaflet dentro de un `toga.WebView`
   (`toga.MapView` no sabe dibujar líneas).
 - `src/myGPXlab/profile.py`: perfil de elevación dibujado con `toga.Canvas`.
+- `src/myGPXlab/slope.py`: detección de subidas y pendiente de cada tramo.
 - `src/myGPXlab/icons.py`: paleta de colores e iconos de color de la lista.
 - `src/myGPXlab/library.py`: biblioteca (carpetas y rutas) guardada en JSON, y copia
   de los GPX.

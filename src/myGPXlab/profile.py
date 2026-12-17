@@ -13,6 +13,7 @@ from toga.fonts import SYSTEM, Font
 from toga.style import Pack
 
 from .gpx import GpxTrack, format_distance
+from .slope import GRADE_BANDS, Climb, find_climbs
 
 PROFILE_HEIGHT = 190
 
@@ -61,6 +62,7 @@ class ProfileView:
         self._dist: list[float] = []
         self._ele: list[float] = []
         self._idx: list[int] = []
+        self._climbs: list[Climb] = []
         self._cursor: int | None = None  # posición en self._dist
         self._size = (0, 0)
         self.widget = toga.Canvas(
@@ -80,6 +82,7 @@ class ProfileView:
             self._dist, self._ele, self._idx = track.profile()
         else:
             self._dist, self._ele, self._idx = [], [], []
+        self._climbs = find_climbs(self._dist, self._ele)
         self._cursor = None
         self.redraw()
 
@@ -127,6 +130,37 @@ class ProfileView:
         c.fill_style = color
         c.fill_text(text, x, y, font=font, baseline=baseline)
 
+    def _ele_at(self, km: float) -> float:
+        """Altitud interpolada en una distancia (km) del perfil."""
+        d, e = self._dist, self._ele
+        i = bisect_left(d, km)
+        if i <= 0:
+            return e[0]
+        if i >= len(d):
+            return e[-1]
+        if d[i] == d[i - 1]:
+            return e[i]
+        return e[i - 1] + (e[i] - e[i - 1]) * (km - d[i - 1]) / (d[i] - d[i - 1])
+
+    def _draw_legend(self, width: float, min_x: float) -> None:
+        """Leyenda de colores de pendiente, arriba a la derecha (si cabe)."""
+        c = self.widget
+        items = []
+        total = 0.0
+        for _, _, color, label in GRADE_BANDS:
+            lw, _ = c.measure_text(label, font=FONT)
+            items.append((color, label, lw))
+            total += 10 + 4 + lw + 12
+        x = width - MARGIN_RIGHT - total + 12
+        if x < min_x:
+            return
+        for color, label, lw in items:
+            c.begin_path()
+            c.rect(x, 8, 10, 10)
+            c.fill(color=color)
+            self._text(label, x + 14, 13)
+            x += 10 + 4 + lw + 12
+
     def redraw(self) -> None:
         c = self.widget
         c.root_state.drawing_actions.clear()
@@ -154,6 +188,9 @@ class ProfileView:
         self._text(title, MARGIN_LEFT, 13, font=TITLE_FONT, color=TITLE_TEXT)
         tw, _ = c.measure_text(title, font=TITLE_FONT)
         self._text(info, MARGIN_LEFT + tw + 16, 13)
+        iw, _ = c.measure_text(info, font=FONT)
+        if self._climbs:
+            self._draw_legend(w, MARGIN_LEFT + tw + 16 + iw + 24)
 
         if len(self._dist) < 2:
             self._text("Esta ruta no tiene datos de altitud.", w / 2, h / 2, align="center")
@@ -196,7 +233,8 @@ class ProfileView:
             c.move_to(x, top)
             c.line_to(x, top + ph)
             c.stroke(color=GRID, line_width=1)
-            label = f"{d:.1f}" if step < 1 else f"{d:.0f}"
+            # Sin decimales sobrantes: 2.5 → "2.5", 5.0 → "5".
+            label = f"{d:.2f}".rstrip("0").rstrip(".")
             if x < left + pw - 30:  # deja sitio a la unidad "km"
                 self._text(label, x, top + ph + 12, align="center")
             d += step
@@ -219,6 +257,23 @@ class ProfileView:
         c.line_to(sx(self._dist[-1]), top + ph)
         c.close_path()
         c.fill(color=rgba(r, g, b, 0.22))
+
+        # Pendiente de las subidas: cada tramo, relleno con el color de su banda.
+        bottom = top + ph
+        for climb in self._climbs:
+            for sec in climb.sections:
+                lo = bisect_left(self._dist, sec.start_km)
+                hi = bisect_left(self._dist, sec.end_km)
+                c.begin_path()
+                c.move_to(sx(sec.start_km), bottom)
+                c.line_to(sx(sec.start_km), sy(self._ele_at(sec.start_km)))
+                for i in range(lo, hi):
+                    if sec.start_km < self._dist[i] < sec.end_km:
+                        c.line_to(sx(self._dist[i]), sy(self._ele[i]))
+                c.line_to(sx(sec.end_km), sy(self._ele_at(sec.end_km)))
+                c.line_to(sx(sec.end_km), bottom)
+                c.close_path()
+                c.fill(color=sec.color)
 
         # Línea del perfil
         c.begin_path()
