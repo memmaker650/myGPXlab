@@ -2,7 +2,7 @@
 [tool.briefcase]
 project_name = "myGPXlab"
 bundle = "com.skullwithgasmask"
-version = "0.0.1"
+version = "0.1.0"
 url = "https://skullwithgasmask.com/myGPXlab"
 license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]

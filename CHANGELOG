@@ -1,5 +1,13 @@
 # myGPXlab Release Notes
 
+## 0.1.0 (17 Dec 2026)
+
+* Carga de rutas GPX con color propio, mapa con los puntos de la ruta y perfil de elevación.
+* Flechas de sentido en rutas circulares y lineales (inicio y fin a más de 3 km).
+* Carpetas en la barra lateral: crear, renombrar y arrastrar rutas a ellas.
+* Colecciones .mgl: importar (añadir o reemplazar, con resumen) y guardar (⌘S, con lista de cambios).
+* Icono de la aplicación en todos los tamaños (macOS, iOS, Windows, Linux).
+
 ## 0.0.1 (14 Dec 2026)
 
 * Initial release
