@@ -20,8 +20,8 @@
       <stop offset="1" stop-color="#4f8a2b"/>
     </linearGradient>
     <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7be35a"/>
-      <stop offset="1" stop-color="#2e9e3a"/>
+      <stop offset="0" stop-color="#ff5ce1"/>
+      <stop offset="1" stop-color="#e8139f"/>
     </linearGradient>
     <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
@@ -110,18 +110,18 @@
     <path d="M694,402 L768,424 L694,428 Z" fill="#ff6f60"/>
     <circle cx="690" cy="397" r="8" fill="#ffd54f"/>
 
-    <!-- Matraz con líquido verde (abajo a la izquierda) -->
+    <!-- Matraz con líquido rosa fluorescente (abajo a la izquierda) -->
     <g filter="url(#shadow)">
       <!-- Líquido -->
       <path d="M233,770 L367,770 L417,862 Q424,880 404,884 L196,884 Q176,880 183,862 Z"
             fill="url(#liquid)"/>
-      <ellipse cx="300" cy="770" rx="67" ry="9" fill="#a5f08a"/>
+      <ellipse cx="300" cy="770" rx="67" ry="9" fill="#ffa3f2"/>
       <!-- Burbujas -->
-      <circle cx="268" cy="840" r="9" fill="#d8ffc9" opacity="0.9"/>
-      <circle cx="318" cy="812" r="6" fill="#d8ffc9" opacity="0.9"/>
-      <circle cx="345" cy="852" r="11" fill="#d8ffc9" opacity="0.8"/>
-      <circle cx="296" cy="742" r="5" fill="#d8ffc9" opacity="0.9"/>
-      <circle cx="306" cy="712" r="4" fill="#d8ffc9" opacity="0.8"/>
+      <circle cx="268" cy="840" r="9" fill="#ffe3fb" opacity="0.9"/>
+      <circle cx="318" cy="812" r="6" fill="#ffe3fb" opacity="0.9"/>
+      <circle cx="345" cy="852" r="11" fill="#ffe3fb" opacity="0.8"/>
+      <circle cx="296" cy="742" r="5" fill="#ffe3fb" opacity="0.9"/>
+      <circle cx="306" cy="712" r="4" fill="#ffe3fb" opacity="0.8"/>
       <!-- Vidrio -->
       <path d="M272,620 L272,712 L183,862 Q176,880 196,884 L404,884 Q424,880 417,862 L328,712 L328,620 Z"
             fill="url(#glass)" stroke="#e8f6ff" stroke-width="9" stroke-linejoin="round"/>
@@ -132,8 +132,34 @@
             stroke-linecap="round" opacity="0.7"/>
     </g>
 
-    <!-- Lápiz amarillo y negro tumbado (abajo a la derecha) -->
-    <g filter="url(#shadow)" transform="rotate(-10 700 840)">
+    <!-- Gafas de protección de laboratorio (detrás del lápiz) -->
+    <g filter="url(#shadow)">
+      <!-- Cinta elástica -->
+      <rect x="520" y="738" width="52" height="30" rx="10" fill="#37474f"/>
+      <rect x="828" y="738" width="52" height="30" rx="10" fill="#37474f"/>
+      <!-- Montura -->
+      <path d="M562,742 C562,714 590,700 622,700 L778,700 C810,700 838,714 838,742
+               L838,782 C838,806 818,818 794,818 L742,818 C720,818 714,796 700,796
+               C686,796 680,818 658,818 L606,818 C582,818 562,806 562,782 Z"
+            fill="#4fa3d1"/>
+      <!-- Visor transparente -->
+      <path d="M580,746 C580,726 600,716 624,716 L776,716 C800,716 820,726 820,746
+               L820,780 C820,796 806,802 790,802 L744,802 C728,802 718,782 700,782
+               C682,782 672,802 656,802 L610,802 C594,802 580,796 580,780 Z"
+            fill="#d6f1ff" opacity="0.85"/>
+      <!-- Reflejos -->
+      <path d="M598,770 L626,728" stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity="0.85"/>
+      <path d="M616,778 L636,748" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+      <path d="M716,770 L744,728" stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity="0.85"/>
+      <!-- Ventilaciones -->
+      <circle cx="640" cy="708" r="4" fill="#2f6f99"/>
+      <circle cx="660" cy="708" r="4" fill="#2f6f99"/>
+      <circle cx="740" cy="708" r="4" fill="#2f6f99"/>
+      <circle cx="760" cy="708" r="4" fill="#2f6f99"/>
+    </g>
+
+    <!-- Lápiz amarillo y negro, en horizontal (abajo a la derecha) -->
+    <g filter="url(#shadow)">
       <!-- Cuerpo: caras alternas amarillas y negras -->
       <rect x="560" y="806" width="300" height="22" fill="#ffd600"/>
       <rect x="560" y="828" width="300" height="22" fill="#1b1b1b"/>
