@@ -133,6 +133,14 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
 - `tests/`: tests del lector de GPX y dos GPX de ejemplo en `tests/data/`
   (coordenadas sintéticas cerca de Cercedilla).
 
+## Icono
+
+El icono está dibujado en `icons/mygpxlab.svg` (vectorial, se puede editar con Inkscape).
+`icons/build_icons.sh` genera a partir de él todos los tamaños que usa Briefcase (y
+`src/myGPXlab/resources/mygpxlab.png`, el que se ve en el Dock al lanzar la app sin empaquetar): el
+`.icns` de macOS, el `.ico` de Windows, los PNG de 16 a 1024 px y, en `icons/ios/`, la
+versión cuadrada y opaca que exige iOS. Necesita Inkscape e ImageMagick.
+
 ## Ejecutar
 
 ```bash

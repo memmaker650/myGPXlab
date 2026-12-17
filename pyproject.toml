@@ -15,6 +15,9 @@ formal_name = "myGPXlab"
 description = "App to manage GPX files. Edit metadata, little modifs, see route profile, etc."
 long_description = """More details about the app should go here.
 """
+# Iconos generados con icons/build_icons.sh a partir de icons/mygpxlab.svg
+# (Briefcase añade la extensión/tamaño: .icns, .ico, -<n>.png).
+icon = "icons/mygpxlab"
 sources = [
     "src/myGPXlab",
 ]
@@ -154,6 +157,8 @@ requires = [
 
 # Mobile deployments
 [tool.briefcase.app.myGPXlab.iOS]
+# En iOS el icono es cuadrado y opaco: el sistema redondea las esquinas.
+icon = "icons/ios/mygpxlab"
 requires = [
     "toga-iOS~=0.6.0",
 ]

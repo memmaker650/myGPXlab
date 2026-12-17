@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Icono de myGPXlab (fuente vectorial). Lienzo 1024×1024 con la retícula de
+  iconos de macOS: el cuerpo ocupa 824×824 (de 100 a 924) con esquinas
+  redondeadas. Para iOS se exporta solo ese cuerpo, a sangre y sin esquinas
+  (ver icons/build_icons.sh).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="body">
+      <rect id="body-shape" x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+    </clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f8fd8"/>
+      <stop offset="0.65" stop-color="#9fd0f2"/>
+      <stop offset="1" stop-color="#d9effb"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8bc34a"/>
+      <stop offset="1" stop-color="#4f8a2b"/>
+    </linearGradient>
+    <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7be35a"/>
+      <stop offset="1" stop-color="#2e9e3a"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.4"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dx="0" dy="10" result="blur"/>
+      <feFlood flood-color="#000" flood-opacity="0.35"/>
+      <feComposite in2="blur" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="icon-shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dx="0" dy="12" result="blur"/>
+      <feFlood flood-color="#000" flood-opacity="0.3"/>
+      <feComposite in2="blur" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Sombra del icono (solo macOS) -->
+  <use href="#body-shape" fill="#000" filter="url(#icon-shadow)" id="outer-shadow"/>
+
+  <g clip-path="url(#body)">
+    <!-- Cielo -->
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+    <circle cx="790" cy="230" r="46" fill="#fff6c2" opacity="0.9"/>
+
+    <!-- Montañas del fondo -->
+    <polygon points="60,700 250,420 420,700" fill="#8ea6c4"/>
+    <polygon points="600,700 800,400 980,700" fill="#8ea6c4"/>
+    <polygon points="250,420 205,486 232,476 255,496 278,472 296,486" fill="#eef4fb"/>
+    <polygon points="800,400 752,472 780,460 802,482 826,456 848,472" fill="#eef4fb"/>
+
+    <!-- Montaña principal -->
+    <polygon points="140,740 520,215 900,740" fill="#5d7391"/>
+    <polygon points="520,215 900,740 600,740" fill="#475a75"/>
+    <!-- Nieve -->
+    <polygon points="520,215 438,328 470,312 494,340 522,306 550,336 574,318 602,328"
+             fill="#ffffff"/>
+    <polygon points="520,215 602,328 574,318 550,336 536,318" fill="#dbe6f2"/>
+
+    <!-- Prado -->
+    <path d="M60,700 C260,650 420,700 560,676 C720,650 860,660 980,690 L980,980 L60,980 Z"
+          fill="url(#hill)"/>
+
+    <!-- Mapa plegado en tres -->
+    <g filter="url(#shadow)">
+      <polygon points="282,470 432,452 432,742 282,760" fill="#f6eed6"/>
+      <polygon points="432,452 592,470 592,760 432,742" fill="#e2d6b4"/>
+      <polygon points="592,470 742,452 742,742 592,760" fill="#f6eed6"/>
+    </g>
+    <clipPath id="map">
+      <polygon points="282,470 432,452 592,470 742,452 742,742 592,760 432,742 282,760"/>
+    </clipPath>
+    <g clip-path="url(#map)">
+      <!-- Bosques y lago -->
+      <ellipse cx="350" cy="560" rx="60" ry="42" fill="#a9d18e" opacity="0.85"/>
+      <ellipse cx="660" cy="680" rx="70" ry="40" fill="#a9d18e" opacity="0.85"/>
+      <ellipse cx="530" cy="560" rx="46" ry="30" fill="#9ccbe8"/>
+      <!-- Río -->
+      <path d="M282,650 C360,630 400,700 470,690 C540,680 560,620 640,610 C690,604 720,560 742,540"
+            fill="none" stroke="#7fbbe3" stroke-width="10" stroke-linecap="round"/>
+      <!-- Curvas de nivel -->
+      <path d="M300,500 C360,490 400,520 450,505" fill="none" stroke="#c9b98c" stroke-width="4"/>
+      <path d="M600,500 C650,520 690,495 730,505" fill="none" stroke="#c9b98c" stroke-width="4"/>
+      <!-- Sombra de los pliegues -->
+      <polygon points="432,452 470,456 470,746 432,742" fill="#000" opacity="0.06"/>
+      <polygon points="592,470 620,467 620,757 592,760" fill="#000" opacity="0.05"/>
+      <!-- Ruta -->
+      <path d="M392,728 C430,700 370,650 410,624 C450,600 470,660 520,640 C580,616 560,560 620,540 C660,527 680,520 690,505"
+            fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M392,728 C430,700 370,650 410,624 C450,600 470,660 520,640 C580,616 560,560 620,540 C660,527 680,520 690,505"
+            fill="none" stroke="#e53935" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"
+            stroke-dasharray="22 14"/>
+      <!-- Salida -->
+      <circle cx="392" cy="728" r="13" fill="#2e7d32" stroke="#fff" stroke-width="5"/>
+    </g>
+
+    <!-- Banderita roja clavada en el final de la ruta -->
+    <ellipse cx="690" cy="507" rx="14" ry="5" fill="#000" opacity="0.25"/>
+    <rect x="686" y="398" width="8" height="110" rx="3" fill="#5b4636"/>
+    <path d="M694,402 L768,424 L694,450 Z" fill="#e53935"/>
+    <path d="M694,402 L768,424 L694,428 Z" fill="#ff6f60"/>
+    <circle cx="690" cy="397" r="8" fill="#ffd54f"/>
+
+    <!-- Matraz con líquido verde (abajo a la izquierda) -->
+    <g filter="url(#shadow)">
+      <!-- Líquido -->
+      <path d="M233,770 L367,770 L417,862 Q424,880 404,884 L196,884 Q176,880 183,862 Z"
+            fill="url(#liquid)"/>
+      <ellipse cx="300" cy="770" rx="67" ry="9" fill="#a5f08a"/>
+      <!-- Burbujas -->
+      <circle cx="268" cy="840" r="9" fill="#d8ffc9" opacity="0.9"/>
+      <circle cx="318" cy="812" r="6" fill="#d8ffc9" opacity="0.9"/>
+      <circle cx="345" cy="852" r="11" fill="#d8ffc9" opacity="0.8"/>
+      <circle cx="296" cy="742" r="5" fill="#d8ffc9" opacity="0.9"/>
+      <circle cx="306" cy="712" r="4" fill="#d8ffc9" opacity="0.8"/>
+      <!-- Vidrio -->
+      <path d="M272,620 L272,712 L183,862 Q176,880 196,884 L404,884 Q424,880 417,862 L328,712 L328,620 Z"
+            fill="url(#glass)" stroke="#e8f6ff" stroke-width="9" stroke-linejoin="round"/>
+      <!-- Boca -->
+      <rect x="260" y="606" width="80" height="20" rx="9" fill="#f2fbff" stroke="#e8f6ff" stroke-width="4"/>
+      <!-- Brillo -->
+      <path d="M285,640 L285,712 L218,830" fill="none" stroke="#ffffff" stroke-width="7"
+            stroke-linecap="round" opacity="0.7"/>
+    </g>
+
+    <!-- Lápiz amarillo y negro tumbado (abajo a la derecha) -->
+    <g filter="url(#shadow)" transform="rotate(-10 700 840)">
+      <!-- Cuerpo: caras alternas amarillas y negras -->
+      <rect x="560" y="806" width="300" height="22" fill="#ffd600"/>
+      <rect x="560" y="828" width="300" height="22" fill="#1b1b1b"/>
+      <rect x="560" y="850" width="300" height="22" fill="#e6b800"/>
+      <!-- Cantos negros entre caras -->
+      <rect x="560" y="806" width="300" height="4" fill="#1b1b1b" opacity="0.6"/>
+      <rect x="560" y="868" width="300" height="4" fill="#1b1b1b" opacity="0.6"/>
+      <!-- Remate rojo -->
+      <rect x="854" y="806" width="30" height="66" rx="7" fill="#d32f2f"/>
+      <!-- Madera afilada -->
+      <path d="M560,806 L560,872 L488,839 Z" fill="#f0c48d"/>
+      <path d="M560,806 L560,839 L488,839 Z" fill="#f7d6ab"/>
+      <!-- Mina -->
+      <path d="M512,828 L512,850 L484,839 Z" fill="#2b2b2b"/>
+    </g>
+  </g>
+</svg>

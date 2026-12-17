@@ -1049,4 +1049,10 @@ def main():
     # Valores iguales a los de pyproject.toml. Briefcase los aporta como
     # metadatos del paquete, pero así la app también arranca con
     # `python -m myGPXlab` (p. ej. desde PyCharm) sin instalarla.
-    return myGPXlab(formal_name="myGPXlab", app_id="com.skullwithgasmask.myGPXlab")
+    # El icono de resources/ se ve también en el Dock al lanzar la app sin
+    # empaquetar; al empaquetar, Briefcase usa los de icons/ (pyproject.toml).
+    return myGPXlab(
+        formal_name="myGPXlab",
+        app_id="com.skullwithgasmask.myGPXlab",
+        icon="resources/mygpxlab",
+    )
