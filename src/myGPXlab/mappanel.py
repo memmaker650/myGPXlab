@@ -237,6 +237,11 @@ window.gpx = {
     const t = tracks[id];
     if (t) map.fitBounds(t.group.getBounds(), { padding: [30, 30] });
   },
+  fitTracks(ids) {
+    const bounds = L.latLngBounds([]);
+    ids.forEach(id => { const t = tracks[id]; if (t && t.visible) bounds.extend(t.group.getBounds()); });
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [30, 30] });
+  },
   fitAll() {
     const bounds = L.latLngBounds([]);
     for (const k in tracks) if (tracks[k].visible) bounds.extend(tracks[k].group.getBounds());
@@ -381,6 +386,9 @@ class MapPanel:
 
     def fit_track(self, track_id: int) -> None:
         self._call("fitTrack", track_id)
+
+    def fit_tracks(self, track_ids: list[int]) -> None:
+        self._call("fitTracks", track_ids)
 
     def fit_all(self) -> None:
         self._call("fitAll")

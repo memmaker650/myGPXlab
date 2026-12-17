@@ -17,6 +17,26 @@ Está hecha en Python 3.14 con [Toga](https://toga.beeware.org/) y se empaqueta 
 - Desde la ficha se puede cambiar la actividad y el color, ocultar la ruta, centrarla
   en el mapa o quitarla.
 
+### Carpetas
+
+- «Nueva carpeta» (⇧⌘N) crea una carpeta en la barra lateral. Las carpetas son de la
+  app, no del disco: los ficheros GPX no se mueven.
+- En macOS, las rutas se arrastran a una carpeta para colgarlas de ella; soltándolas
+  en el hueco libre de la lista salen de la carpeta. En iPhone (sin arrastre) se elige
+  la carpeta en la ficha de la ruta, en «Carpeta» (también disponible en macOS).
+- Al seleccionar una carpeta se puede renombrar (o con doble clic sobre ella), ver sus
+  rutas en el mapa o eliminarla. Al eliminarla, sus rutas no se borran: quedan sueltas.
+- Si hay una carpeta (o una ruta de una carpeta) seleccionada, los GPX que se abren
+  se añaden a esa carpeta.
+
+### Biblioteca
+
+Las carpetas y las rutas abiertas (con su carpeta, color, actividad y visibilidad) se
+guardan en `biblioteca.json`, en la carpeta de datos de la app
+(`~/Library/Application Support/com.skullwithgasmask.myGPXlab/Data/` en macOS), y se
+recuperan al abrirla. Si un GPX ya no existe, se avisa y se quita de la lista.
+Para usar otra biblioteca (p. ej. en pruebas): `MYGPXLAB_LIBRARY=/ruta/otra.json`.
+
 ### Mapa
 
 - Muestra todas las rutas con sus colores, el inicio en verde, el final en rojo y los waypoints.
@@ -66,6 +86,11 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
   (`toga.MapView` no sabe dibujar líneas).
 - `src/myGPXlab/profile.py`: perfil de elevación dibujado con `toga.Canvas`.
 - `src/myGPXlab/icons.py`: paleta de colores e iconos de color de la lista.
+- `src/myGPXlab/library.py`: biblioteca (carpetas y rutas) guardada en JSON.
+- `src/myGPXlab/libraryview.py`: lista de la barra lateral (árbol en escritorio,
+  lista plana en iPhone).
+- `src/myGPXlab/cocoa_tree.py`: arrastrar y soltar en el árbol (código nativo de macOS,
+  porque Toga no lo ofrece).
 - `tests/`: tests del lector de GPX y dos GPX de ejemplo en `tests/data/`
   (coordenadas sintéticas cerca de Cercedilla).
 
