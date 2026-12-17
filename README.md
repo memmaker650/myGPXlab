@@ -29,12 +29,47 @@ Está hecha en Python 3.14 con [Toga](https://toga.beeware.org/) y se empaqueta 
 - Si hay una carpeta (o una ruta de una carpeta) seleccionada, los GPX que se abren
   se añaden a esa carpeta.
 
+### Colecciones (.mgl)
+
+Una colección guarda en un solo fichero `.mgl` toda la estructura de carpetas y las
+rutas que cuelgan de ellas, con los GPX completos (byte a byte, sin perder nada).
+
+- **Importar colección…** (⇧⌘O). Si la app está vacía se importa directamente. Si ya hay
+  rutas o carpetas, pregunta si **añadir** a lo existente o **reemplazarlo** (reemplazar
+  borra primero todo lo que hay). Al añadir, las carpetas con el mismo nombre se juntan
+  y las rutas que ya están (mismo contenido GPX) no se duplican.
+- Al terminar se muestra un resumen: carpetas y rutas importadas y, si los hay, cuántas
+  carpetas y rutas han dado error, con el motivo de cada una.
+- **Guardar colección** (⌘S) guarda todo en la colección abierta. Antes muestra una
+  ventana con los cambios respecto al fichero (carpetas nuevas, renombradas o eliminadas;
+  rutas nuevas, eliminadas, movidas de carpeta o con otro color, actividad o visibilidad)
+  y pregunta si continuar. Si no hay colección abierta, pide dónde guardarla.
+- **Guardar colección como…** (⇧⌘S) guarda en un fichero nuevo.
+- La colección abierta aparece en el título de la ventana. Hay un ejemplo en
+  `tests/data/ejemplo.mgl`.
+
+Formato del fichero (texto UTF-8):
+
+```text
+MYGPXLAB-COLLECTION 1 <N>          ← cabecera: versión y tamaño en bytes del índice
+{ ...índice JSON de N bytes... }   ← carpetas y rutas
+<GPX 1>
+<GPX 2>                            ← los GPX originales, uno tras otro
+...
+```
+
+En el índice, cada ruta indica su carpeta, color, actividad y visibilidad, y dónde está
+su GPX (`offset` y `length` en bytes desde el final del índice) con su huella `sha256`
+para detectar datos dañados. Las carpetas llevan un campo `parent` (de momento siempre
+`null`) para poder anidar carpetas más adelante sin cambiar de formato.
+
 ### Biblioteca
 
-Las carpetas y las rutas abiertas (con su carpeta, color, actividad y visibilidad) se
-guardan en `biblioteca.json`, en la carpeta de datos de la app
+Las carpetas y las rutas abiertas (con su carpeta, color, actividad y visibilidad) y la
+colección abierta se guardan en `biblioteca.json`, en la carpeta de datos de la app
 (`~/Library/Application Support/com.skullwithgasmask.myGPXlab/Data/` en macOS), y se
-recuperan al abrirla. Si un GPX ya no existe, se avisa y se quita de la lista.
+recuperan al abrirla. De cada GPX se guarda una copia exacta en la subcarpeta `gpx/`,
+así que la app no depende de que el fichero original siga en su sitio.
 Para usar otra biblioteca (p. ej. en pruebas): `MYGPXLAB_LIBRARY=/ruta/otra.json`.
 
 ### Mapa
@@ -86,7 +121,11 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
   (`toga.MapView` no sabe dibujar líneas).
 - `src/myGPXlab/profile.py`: perfil de elevación dibujado con `toga.Canvas`.
 - `src/myGPXlab/icons.py`: paleta de colores e iconos de color de la lista.
-- `src/myGPXlab/library.py`: biblioteca (carpetas y rutas) guardada en JSON.
+- `src/myGPXlab/library.py`: biblioteca (carpetas y rutas) guardada en JSON, y copia
+  de los GPX.
+- `src/myGPXlab/collection.py`: formato `.mgl` (escribir, leer y comparar cambios).
+- `src/myGPXlab/dialogs.py`: ventanas propias con varios botones o tabla (Añadir /
+  Reemplazar, resumen de importación, cambios al guardar).
 - `src/myGPXlab/libraryview.py`: lista de la barra lateral (árbol en escritorio,
   lista plana en iPhone).
 - `src/myGPXlab/cocoa_tree.py`: arrastrar y soltar en el árbol (código nativo de macOS,
@@ -99,6 +138,7 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
 ```bash
 briefcase dev                                         # macOS
 briefcase dev -- tests/data/*.gpx                     # abriendo GPX al arrancar
+briefcase dev -- tests/data/ejemplo.mgl               # importando una colección al arrancar
 PYTHONPATH=src python3 -m myGPXlab tests/data/*.gpx   # sin Briefcase (p. ej. desde PyCharm)
 briefcase run iOS                                     # simulador de iPhone
 ```

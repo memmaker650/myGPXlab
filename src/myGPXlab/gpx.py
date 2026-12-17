@@ -6,6 +6,7 @@ macOS que en iOS sin dependencias compiladas.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -172,8 +173,17 @@ class GpxTrack:
     type_text: str = ""
     stats: TrackStats = field(default_factory=TrackStats)
 
+    # Contenido original del fichero GPX, byte a byte (se conserva tal cual
+    # para guardarlo en la biblioteca y en las colecciones .mgl).
+    raw: bytes = field(default=b"", repr=False)
+
     # Distancia acumulada (m) de cada punto, en el mismo orden que `points`.
     _cumulative: list[float] = field(default_factory=list, repr=False)
+
+    @cached_property
+    def sha256(self) -> str:
+        """Huella del contenido GPX: identifica la ruta aunque cambie de nombre."""
+        return hashlib.sha256(self.raw).hexdigest()
 
     @cached_property
     def points(self) -> list[TrackPoint]:
@@ -438,19 +448,25 @@ def guess_activity(track: GpxTrack) -> Activity:
 # ---------------------------------------------------------------------------
 
 
-def parse_gpx(source: str | Path | bytes, name: str | None = None) -> GpxTrack:
+def parse_gpx(
+    source: str | Path | bytes,
+    name: str | None = None,
+    path: str | Path | None = None,
+) -> GpxTrack:
     """Lee un GPX (ruta de fichero o contenido en bytes) y devuelve un GpxTrack.
 
+    Si se pasan bytes, `path` indica (opcionalmente) de qué fichero proceden.
     Si el fichero tiene varios <trk>, se unen como segmentos de una sola ruta.
     Si no tiene <trk>, se usan las rutas <rte>.
     """
-    path: Path | None = None
+    if isinstance(source, bytes):
+        raw = source
+        path = Path(path) if path is not None else None
+    else:
+        path = Path(source)
+        raw = path.read_bytes()
     try:
-        if isinstance(source, bytes):
-            root = ET.fromstring(source)
-        else:
-            path = Path(source)
-            root = ET.parse(path).getroot()
+        root = ET.fromstring(raw)
     except ET.ParseError as exc:
         raise GpxError(f"XML no válido: {exc}") from exc
 
@@ -499,6 +515,7 @@ def parse_gpx(source: str | Path | bytes, name: str | None = None) -> GpxTrack:
         segments=segments,
         waypoints=waypoints,
         type_text=type_text,
+        raw=raw,
     )
     _compute(track)
     track.activity = guess_activity(track)

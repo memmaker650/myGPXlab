@@ -21,6 +21,19 @@ from .gpx import (
     format_duration,
     parse_gpx,
 )
+from .collection import (
+    EXTENSION as COLLECTION_EXT,
+    CollectionError,
+    CollectionFolder,
+    CollectionTrack,
+    Manifest,
+    ReadResult,
+    compute_changes,
+    read_collection,
+    read_manifest,
+    write_collection,
+)
+from .dialogs import ask
 from .icons import PALETTE, color_icon
 from .library import (
     Folder,
@@ -28,7 +41,11 @@ from .library import (
     TrackEntry,
     library_path,
     load_library,
+    new_uid,
+    prune_store,
     save_library,
+    store_file,
+    store_gpx,
 )
 from .libraryview import FOLDER, TRACK, create_library_view
 from .mappanel import MapPanel
@@ -62,6 +79,8 @@ class LoadedTrack:
     color: str
     visible: bool = True
     folder_id: int | None = None
+    uid: str = ""  # identificador estable (biblioteca y colecciones)
+    source: str | None = None  # fichero GPX original, si se abrió del disco
 
     @property
     def label(self) -> tuple[toga.Image, str]:
@@ -83,6 +102,7 @@ class myGPXlab(toga.App):
         self._updating_detail = False
         self._restoring = False
         self.library_file = library_path(self.paths.data)
+        self.collection_path: Path | None = None  # colección .mgl abierta (⌘S)
 
         self.map = MapPanel(on_select_track=self.select_track)
         self.profile = ProfileView(on_cursor=self.on_profile_cursor)
@@ -116,8 +136,11 @@ class myGPXlab(toga.App):
     async def on_running(self):
         await self.restore_library()
         # Permite abrir ficheros desde la línea de comandos:
-        #   briefcase dev -- ruta1.gpx ruta2.gpx
-        paths = [Path(a) for a in sys.argv[1:] if a.lower().endswith(".gpx")]
+        #   briefcase dev -- ruta1.gpx ruta2.gpx coleccion.mgl
+        args = [Path(a) for a in sys.argv[1:]]
+        for path in [a for a in args if a.suffix.lower() == f".{COLLECTION_EXT}"]:
+            await self.import_collection(path)
+        paths = [a for a in args if a.suffix.lower() == ".gpx"]
         if paths:
             await self.load_files(paths)
         elif self.tracks:
@@ -259,6 +282,30 @@ class myGPXlab(toga.App):
                 order=1,
             ),
             toga.Command(
+                self.on_import_collection,
+                text="Importar colección…",
+                shortcut=toga.Key.MOD_1 + toga.Key.SHIFT + "o",
+                group=toga.Group.FILE,
+                section=1,
+                order=1,
+            ),
+            toga.Command(
+                self.on_save_collection,
+                text="Guardar colección",
+                shortcut=toga.Key.MOD_1 + "s",
+                group=toga.Group.FILE,
+                section=1,
+                order=2,
+            ),
+            toga.Command(
+                self.on_save_collection_as,
+                text="Guardar colección como…",
+                shortcut=toga.Key.MOD_1 + toga.Key.SHIFT + "s",
+                group=toga.Group.FILE,
+                section=1,
+                order=3,
+            ),
+            toga.Command(
                 self.on_new_folder,
                 text="Nueva carpeta",
                 shortcut=toga.Key.MOD_1 + toga.Key.SHIFT + "n",
@@ -293,20 +340,36 @@ class myGPXlab(toga.App):
             folders=list(self.folders.values()),
             tracks=[
                 TrackEntry(
-                    path=str(Path(t.track.path).resolve()),
+                    uid=t.uid,
+                    sha256=t.track.sha256,
+                    source=t.source,
                     folder=t.folder_id,
                     color=t.color,
                     activity=t.track.activity.value,
                     visible=t.visible,
                 )
                 for t in self.tracks.values()
-                if t.track.path is not None
             ],
+            collection=str(self.collection_path) if self.collection_path else None,
         )
         try:
             save_library(self.library_file, data)
+            prune_store(self.library_file, keep={t.track.sha256 for t in self.tracks.values()})
         except OSError as exc:
             print(f"No se pudo guardar la biblioteca: {exc}", file=sys.stderr)
+
+    def _read_entry(self, entry: TrackEntry) -> GpxTrack:
+        """Carga una ruta de la biblioteca: de su copia o, si no hay, del original."""
+        raw = None
+        if entry.sha256:
+            copy = store_file(self.library_file, entry.sha256)
+            if copy.exists():
+                raw = copy.read_bytes()
+        if raw is None:
+            if not entry.source:
+                raise OSError("no hay copia del GPX")
+            raw = Path(entry.source).read_bytes()
+        return parse_gpx(raw, path=entry.source)
 
     async def restore_library(self) -> None:
         data = load_library(self.library_file)
@@ -316,11 +379,10 @@ class myGPXlab(toga.App):
             for folder in data.folders:
                 self.add_folder(folder)
             for entry in data.tracks:
-                path = Path(entry.path)
                 try:
-                    track = await asyncio.to_thread(parse_gpx, path)
+                    track = await asyncio.to_thread(self._read_entry, entry)
                 except (GpxError, OSError):
-                    missing.append(path.name)
+                    missing.append(Path(entry.source).name if entry.source else entry.uid)
                     continue
                 if entry.activity:
                     try:
@@ -332,18 +394,256 @@ class myGPXlab(toga.App):
                     folder_id=entry.folder,
                     color=entry.color,
                     visible=entry.visible,
+                    uid=entry.uid,
+                    source=entry.source,
                 )
+            if data.collection:
+                self.set_collection(Path(data.collection))
         finally:
             self._restoring = False
+        # Guarda ya en el formato actual (copia los GPX de bibliotecas antiguas).
+        self.save_library()
         if missing:
-            self.save_library()  # quita de la biblioteca los que ya no existen
             await self.main_window.dialog(
                 toga.InfoDialog(
                     "Rutas no encontradas",
-                    "Estos ficheros ya no existen y se han quitado de la lista:\n"
+                    "Estas rutas no se han podido cargar y se han quitado de la lista:\n"
                     + "\n".join(missing),
                 )
             )
+
+    # ------------------------------------------------------------------
+    # Colecciones .mgl
+    # ------------------------------------------------------------------
+
+    def set_collection(self, path: Path | None) -> None:
+        self.collection_path = Path(path) if path else None
+        title = self.formal_name
+        if self.collection_path:
+            title += f" — {self.collection_path.name}"
+        self.main_window.title = title
+
+    def clear_all(self) -> None:
+        """Quita todas las rutas y carpetas (para reemplazar por una colección)."""
+        self._restoring = True
+        try:
+            for track_id in list(self.tracks):
+                self.remove_track(track_id)
+            for folder_id in list(self.folders):
+                self.library_view.remove_folder(folder_id)
+                del self.folders[folder_id]
+        finally:
+            self._restoring = False
+        self.selected_id = None
+        self.selected_folder_id = None
+        self.refresh_folder_choices()
+        self.select_track(None)
+        self.save_library()
+
+    async def on_import_collection(self, widget=None, **kwargs):
+        path = await self.main_window.dialog(
+            toga.OpenFileDialog("Importar colección", file_types=[COLLECTION_EXT])
+        )
+        if path:
+            await self.import_collection(Path(path))
+
+    async def import_collection(self, path: Path) -> None:
+        try:
+            result = await asyncio.to_thread(read_collection, path)
+        except CollectionError as exc:
+            await self.main_window.dialog(
+                toga.ErrorDialog("No se puede importar la colección", f"{path.name}: {exc}")
+            )
+            return
+
+        had_content = bool(self.tracks or self.folders)
+        mode = "replace"
+        if had_content:
+            mode = await ask(
+                self,
+                "Importar colección",
+                f"Ya tienes {len(self.tracks)} ruta(s) y {len(self.folders)} carpeta(s).\n"
+                f"¿Quieres añadir el contenido de «{path.name}» a lo que ya hay, "
+                "o reemplazarlo?\n\n"
+                "Reemplazar quita primero todas las rutas y carpetas actuales.",
+                buttons=[("Cancelar", None), ("Añadir", "add"), ("Reemplazar", "replace")],
+                cancel_value=None,
+            )
+            if mode is None:
+                return
+            if mode == "replace":
+                self.clear_all()
+
+        stats = self._apply_import(result, merge=(mode == "add"))
+        if mode == "replace":
+            self.set_collection(path)
+        self.save_library()
+        if self.tracks:
+            self.map.fit_all()
+        await self._show_import_summary(path, result, stats)
+
+    def _apply_import(self, result: ReadResult, merge: bool) -> dict[str, int]:
+        """Crea las carpetas y rutas leídas. Con `merge`, las carpetas con el
+        mismo nombre que una existente se juntan con ella y las rutas que ya
+        están (mismo contenido GPX) no se duplican."""
+        stats = {"folders": 0, "merged": 0, "tracks": 0, "skipped": 0}
+        folder_map: dict[str, int] = {}
+        by_name = {f.name.lower(): f for f in self.folders.values()}
+        used_folder_uids = {f.uid for f in self.folders.values()}
+        known_sha = {t.track.sha256 for t in self.tracks.values()}
+        used_track_uids = {t.uid for t in self.tracks.values()}
+
+        self._restoring = True
+        try:
+            for cf in result.folders:
+                if merge and cf.name.lower() in by_name:
+                    folder_map[cf.uid] = by_name[cf.name.lower()].id
+                    stats["merged"] += 1
+                    continue
+                folder = Folder(
+                    id=max(self.folders, default=0) + 1,
+                    name=self.unique_folder_name(cf.name),
+                    uid=cf.uid if cf.uid not in used_folder_uids else new_uid(),
+                )
+                used_folder_uids.add(folder.uid)
+                self.add_folder(folder)
+                folder_map[cf.uid] = folder.id
+                stats["folders"] += 1
+
+            for item in result.tracks:
+                if item.track.sha256 in known_sha:
+                    stats["skipped"] += 1
+                    continue
+                entry = item.entry
+                if entry.activity:
+                    try:
+                        item.track.activity = Activity(entry.activity)
+                    except ValueError:
+                        pass
+                uid = entry.uid if entry.uid and entry.uid not in used_track_uids else new_uid()
+                self.add_track(
+                    item.track,
+                    folder_id=folder_map.get(entry.folder) if entry.folder else None,
+                    color=entry.color,
+                    visible=entry.visible,
+                    uid=uid,
+                )
+                used_track_uids.add(uid)
+                known_sha.add(item.track.sha256)
+                stats["tracks"] += 1
+        finally:
+            self._restoring = False
+        return stats
+
+    async def _show_import_summary(self, path: Path, result: ReadResult, stats: dict) -> None:
+        lines = [
+            f"Colección «{path.name}»",
+            "",
+            f"{stats['folders']} carpeta(s) importada(s)",
+            f"{stats['tracks']} ruta(s) importada(s)",
+        ]
+        if stats["merged"]:
+            lines.append(f"{stats['merged']} carpeta(s) ya existían: sus rutas se han añadido a ellas")
+        if stats["skipped"]:
+            lines.append(f"{stats['skipped']} ruta(s) ya estaban en la app y no se han duplicado")
+        errors = [e.split(": ", 1) for e in result.folder_errors + result.track_errors]
+        if errors:
+            lines += [
+                "",
+                "Errores:",
+                f"{len(result.folder_errors)} carpeta(s) con error",
+                f"{len(result.track_errors)} ruta(s) con error",
+            ]
+        await ask(
+            self,
+            "Importación terminada",
+            "\n".join(lines),
+            buttons=[("Cerrar", None)],
+            rows=[(e[0], e[1] if len(e) > 1 else "") for e in errors] or None,
+            headings=("Elemento", "Error"),
+            size=(560, 420) if errors else (460, 260),
+        )
+
+    def current_manifest(self) -> Manifest:
+        """Lo que hay ahora en la app, con la estructura de una colección."""
+        return Manifest(
+            folders=[CollectionFolder(uid=f.uid, name=f.name) for f in self.folders.values()],
+            tracks=[
+                CollectionTrack(
+                    uid=t.uid,
+                    name=t.track.name,
+                    folder=self.folders[t.folder_id].uid if t.folder_id in self.folders else None,
+                    file=Path(t.source).name if t.source else (
+                        t.track.path.name if t.track.path else ""
+                    ),
+                    color=t.color,
+                    activity=t.track.activity.value,
+                    visible=t.visible,
+                    sha256=t.track.sha256,
+                    raw=t.track.raw,
+                )
+                for t in self.tracks.values()
+            ],
+        )
+
+    async def on_save_collection(self, widget=None, **kwargs):
+        path = self.collection_path
+        if path is None:
+            await self.on_save_collection_as()
+            return
+        try:
+            saved = await asyncio.to_thread(read_manifest, path)
+            note = ""
+        except (OSError, CollectionError):
+            saved = None
+            note = " (no se ha podido leer el fichero; se guardará entero de nuevo)"
+        rows = compute_changes(
+            self.current_manifest(),
+            saved,
+            color_names=dict(zip(PALETTE, COLOR_NAMES)),
+            activity_names={a.value: a.label for a in Activity},
+        )
+        if not rows:
+            await self.main_window.dialog(
+                toga.InfoDialog("Guardar colección", f"No hay cambios respecto a «{path.name}».")
+            )
+            return
+        go = await ask(
+            self,
+            "Guardar colección",
+            f"Cambios respecto a «{path.name}»{note}: {len(rows)}.\n¿Quieres guardarlos?",
+            buttons=[("Cancelar", False), ("Guardar", True)],
+            cancel_value=False,
+            rows=rows,
+        )
+        if go:
+            await self._write_collection(path)
+
+    async def on_save_collection_as(self, widget=None, **kwargs):
+        suggested = self.collection_path.name if self.collection_path else f"coleccion.{COLLECTION_EXT}"
+        path = await self.main_window.dialog(
+            toga.SaveFileDialog(
+                "Guardar colección como",
+                suggested_filename=suggested,
+                file_types=[COLLECTION_EXT],
+            )
+        )
+        if path:
+            path = Path(path)
+            if path.suffix.lower() != f".{COLLECTION_EXT}":
+                path = path.with_name(path.name + f".{COLLECTION_EXT}")
+            await self._write_collection(path)
+
+    async def _write_collection(self, path: Path) -> None:
+        try:
+            await asyncio.to_thread(write_collection, path, self.current_manifest())
+        except OSError as exc:
+            await self.main_window.dialog(
+                toga.ErrorDialog("No se pudo guardar la colección", f"{path.name}: {exc}")
+            )
+            return
+        self.set_collection(path)
+        self.save_library()
 
     # ------------------------------------------------------------------
     # Carpetas
@@ -467,10 +767,9 @@ class myGPXlab(toga.App):
             return self.selected.folder_id
         return None
 
-    def find_by_path(self, path: Path) -> LoadedTrack | None:
-        resolved = Path(path).resolve()
+    def find_by_sha(self, sha256: str) -> LoadedTrack | None:
         for t in self.tracks.values():
-            if t.track.path is not None and Path(t.track.path).resolve() == resolved:
+            if t.track.sha256 == sha256:
                 return t
         return None
 
@@ -478,15 +777,17 @@ class myGPXlab(toga.App):
         errors = []
         last_id = None
         for path in paths:
-            if existing := self.find_by_path(path):
-                last_id = existing.id  # ya estaba abierto: solo se selecciona
-                continue
             try:
                 track = await asyncio.to_thread(parse_gpx, path)
             except (GpxError, OSError) as exc:
                 errors.append(f"{Path(path).name}: {exc}")
                 continue
-            last_id = self.add_track(track, folder_id=folder_id)
+            if existing := self.find_by_sha(track.sha256):
+                last_id = existing.id  # ya estaba abierta: solo se selecciona
+                continue
+            last_id = self.add_track(
+                track, folder_id=folder_id, source=str(Path(path).resolve())
+            )
 
         if last_id is not None:
             self.select_track(last_id)
@@ -513,6 +814,8 @@ class myGPXlab(toga.App):
         folder_id: int | None = None,
         color: str | None = None,
         visible: bool = True,
+        uid: str | None = None,
+        source: str | None = None,
     ) -> int:
         if folder_id not in self.folders:
             folder_id = None
@@ -522,7 +825,13 @@ class myGPXlab(toga.App):
             color=color if color in PALETTE else self.next_color(),
             visible=visible,
             folder_id=folder_id,
+            uid=uid or new_uid(),
+            source=source,
         )
+        try:
+            store_gpx(self.library_file, track.sha256, track.raw)
+        except OSError as exc:
+            print(f"No se pudo guardar la copia del GPX: {exc}", file=sys.stderr)
         self.tracks[loaded.id] = loaded
         self.library_view.add_track(loaded.id, loaded.label, folder_id)
         self.refresh_folder(folder_id)
