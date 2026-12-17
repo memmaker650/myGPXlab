@@ -52,6 +52,8 @@ from .library import (
 from .libraryview import FOLDER, TRACK, create_library_view
 from .mappanel import MapPanel
 from .profile import ProfileView
+from .stats import RouteInfo, compute_stats
+from .statsview import StatsView
 
 SIDEBAR_WIDTH = 320
 
@@ -75,6 +77,9 @@ IS_MOBILE = toga.platform.current_platform in {"iOS", "android"}
 
 
 log = logging.getLogger("myGPXlab.app")
+
+# Azul de los botones destacados («−» y la vista activa del selector).
+SELECTED_BUTTON_COLOR = "#1e6fd9"
 
 # Líneas de recuento en los resúmenes de importar/guardar colección.
 OK_MARK = "\t🟢 "
@@ -120,14 +125,25 @@ class myGPXlab(toga.App):
         self._restoring = False
         self.library_file = library_path(self.paths.data)
         self.collection_path: Path | None = None  # colección .mgl abierta (⌘S)
+        self.stats_visible = False
 
         self.map = MapPanel(on_select_track=self.select_track)
         self.profile = ProfileView(on_cursor=self.on_profile_cursor)
 
         sidebar = self.build_sidebar()
+        # Panel derecho: mapa + perfil, o la pantalla de estadísticas en su lugar.
+        self.stats_view = StatsView()
+        self.stats_view.widget.style.display = "none"
+        self.map_divider = toga.Divider()
         right = toga.Box(
             style=Pack(direction="column", flex=1),
-            children=[self.map.widget, toga.Divider(), self.profile.widget],
+            children=[
+                self.build_view_selector(),
+                self.map.widget,
+                self.map_divider,
+                self.profile.widget,
+                self.stats_view.widget,
+            ],
         )
 
         if IS_MOBILE:
@@ -188,7 +204,7 @@ class myGPXlab(toga.App):
                 style=Pack(
                     width=32,
                     margin_right=4,
-                    background_color="#1e6fd9",
+                    background_color=SELECTED_BUTTON_COLOR,
                     color="#ffffff",
                     font_weight="bold",
                 ),
@@ -309,6 +325,41 @@ class myGPXlab(toga.App):
             ],
         )
 
+    def build_view_selector(self) -> toga.Box:
+        """Selector «Mapa | Estadísticas» centrado encima del panel derecho.
+
+        Toga no tiene control segmentado: son dos botones y el activo va en azul.
+        """
+        self.view_buttons = {
+            False: toga.Button(
+                "🗺  Mapa", on_press=lambda w: self.show_stats(False), style=Pack(width=150)
+            ),
+            True: toga.Button(
+                "📊  Estadísticas", on_press=lambda w: self.show_stats(True), style=Pack(width=150)
+            ),
+        }
+        self._style_view_buttons()
+        return toga.Box(
+            style=Pack(direction="row", margin=(6, 0, 6, 0)),
+            children=[
+                toga.Box(style=Pack(flex=1)),
+                self.view_buttons[False],
+                self.view_buttons[True],
+                toga.Box(style=Pack(flex=1)),
+            ],
+        )
+
+    def _style_view_buttons(self) -> None:
+        for is_stats, button in self.view_buttons.items():
+            if is_stats == self.stats_visible:
+                button.style.background_color = SELECTED_BUTTON_COLOR
+                button.style.color = "#ffffff"
+                button.style.font_weight = "bold"
+            else:
+                del button.style.background_color
+                del button.style.color
+                del button.style.font_weight
+
     def build_commands(self) -> None:
         self.commands.add(
             toga.Command(
@@ -365,6 +416,13 @@ class myGPXlab(toga.App):
                 shortcut=toga.Key.MOD_1 + "0",
                 group=toga.Group.VIEW,
             ),
+            # Atajo del selector «Mapa | Estadísticas».
+            toga.Command(
+                self.on_toggle_stats,
+                text="Estadísticas",
+                shortcut=toga.Key.MOD_1 + "e",
+                group=toga.Group.VIEW,
+            ),
         )
 
     # ------------------------------------------------------------------
@@ -390,6 +448,8 @@ class myGPXlab(toga.App):
             ],
             collection=str(self.collection_path) if self.collection_path else None,
         )
+        if self.stats_visible:
+            self.refresh_stats()
         try:
             save_library(self.library_file, data)
             prune_store(self.library_file, keep={t.track.sha256 for t in self.tracks.values()})
@@ -842,6 +902,40 @@ class myGPXlab(toga.App):
         self.refresh_folder(folder_id)
         self.save_library()
         self.update_detail()
+
+    # ------------------------------------------------------------------
+    # Estadísticas
+    # ------------------------------------------------------------------
+
+    def refresh_stats(self) -> None:
+        self.stats_view.update(
+            compute_stats(
+                [(f.id, f.name) for f in self.folders.values()],
+                [
+                    (
+                        t.folder_id,
+                        RouteInfo(t.track.name, t.track.stats.distance_m, t.track.stats.gain_m),
+                    )
+                    for t in self.tracks.values()
+                ],
+            )
+        )
+
+    def show_stats(self, visible: bool) -> None:
+        """Muestra las estadísticas en lugar del mapa y el perfil (o al revés)."""
+        self.stats_visible = visible
+        if visible:
+            self.refresh_stats()
+        for widget in (self.map.widget, self.map_divider, self.profile.widget):
+            widget.style.display = "none" if visible else "pack"
+        self.stats_view.widget.style.display = "pack" if visible else "none"
+        self._style_view_buttons()
+        if self.option_container is not None:  # iPhone: ir a la pestaña del panel
+            self.option_container.current_tab = 1
+        log.info("Pantalla de %s", "estadísticas" if visible else "mapa")
+
+    def on_toggle_stats(self, widget=None, **kwargs):
+        self.show_stats(not self.stats_visible)
 
     def on_collapse_all(self, widget=None, **kwargs):
         self.library_view.collapse_all()

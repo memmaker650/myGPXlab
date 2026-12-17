@@ -108,6 +108,17 @@ Los umbrales están en `src/myGPXlab/gpx.py` (`LINEAR_MIN_START_END_M`,
   5 m de desnivel) sin cortarse. La pendiente se mide en tramos de 100 m con la altitud
   algo suavizada para quitar el ruido del GPS. Hay una leyenda arriba a la derecha.
 
+### Estadísticas
+
+- El selector **🗺 Mapa | 📊 Estadísticas**, encima del mapa, cambia entre las dos vistas
+  (atajo ⌘E, también en el menú Visualización). Las estadísticas muestran, en lugar del
+  mapa y el perfil, una tarjeta
+  por carpeta con el número de rutas, la distancia y el desnivel totales y medios, la ruta
+  más larga y la de mayor desnivel. Las rutas sueltas van en «Sin carpeta» y al final hay
+  un total.
+- El desnivel es el desnivel positivo acumulado. Las cifras se actualizan solas si se
+  añaden, quitan o mueven rutas con la pantalla abierta.
+
 ### Tipo de actividad
 
 Se deduce de la etiqueta `<type>` del GPX, del nombre de la ruta o del fichero, o de la
@@ -129,6 +140,7 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
   (`toga.MapView` no sabe dibujar líneas).
 - `src/myGPXlab/profile.py`: perfil de elevación dibujado con `toga.Canvas`.
 - `src/myGPXlab/slope.py`: detección de subidas y pendiente de cada tramo.
+- `src/myGPXlab/stats.py` y `statsview.py`: cálculo y pantalla de estadísticas por carpeta.
 - `src/myGPXlab/icons.py`: paleta de colores e iconos de color de la lista.
 - `src/myGPXlab/library.py`: biblioteca (carpetas y rutas) guardada en JSON, y copia
   de los GPX.
