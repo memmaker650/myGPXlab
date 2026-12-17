@@ -124,6 +124,7 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
 - `src/myGPXlab/library.py`: biblioteca (carpetas y rutas) guardada en JSON, y copia
   de los GPX.
 - `src/myGPXlab/collection.py`: formato `.mgl` (escribir, leer y comparar cambios).
+- `src/myGPXlab/applog.py`: log diario en fichero, con rotación de 10 ficheros.
 - `src/myGPXlab/dialogs.py`: ventanas propias con varios botones o tabla (Añadir /
   Reemplazar, resumen de importación, cambios al guardar).
 - `src/myGPXlab/libraryview.py`: lista de la barra lateral (árbol en escritorio,
@@ -132,6 +133,22 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
   porque Toga no lo ofrece).
 - `tests/`: tests del lector de GPX y dos GPX de ejemplo en `tests/data/`
   (coordenadas sintéticas cerca de Cercedilla).
+
+## Log
+
+La app escribe un registro en `~/Library/com.skullwithgasmask/myGPXlab/Log/`, con un
+fichero por día: `log_AAAAMMDD.log`. Si se abre varias veces el mismo día, todo va al
+mismo fichero, y si sigue abierta pasada la medianoche, continúa en el del día nuevo. Se
+guardan los 10 ficheros más recientes; los más antiguos se borran solos.
+
+Qué queda registrado: arranque y cierre, la biblioteca cargada, rutas abiertas, quitadas
+o movidas, carpetas creadas, renombradas o eliminadas, importaciones y guardados de
+colecciones (con sus errores), y cualquier error inesperado con su traza, también los que
+Toga solo imprime por la salida de errores. Los avisos y errores siguen saliendo además
+por la terminal.
+
+Para pruebas: `MYGPXLAB_LOG_DIR` cambia la carpeta y `MYGPXLAB_LOG_LEVEL=DEBUG` el nivel
+(por defecto `INFO`).
 
 ## Icono
 

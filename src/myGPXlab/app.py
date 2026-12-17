@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import logging
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +34,7 @@ from .collection import (
     read_manifest,
     write_collection,
 )
+from .applog import install_asyncio_handler, setup_logging
 from .dialogs import ask
 from .icons import PALETTE, color_icon
 from .library import (
@@ -70,6 +72,9 @@ NO_FOLDER_LABEL = "(Sin carpeta)"
 NEW_FOLDER_NAME = "Nueva carpeta"
 
 IS_MOBILE = toga.platform.current_platform in {"iOS", "android"}
+
+
+log = logging.getLogger("myGPXlab.app")
 
 
 @dataclass
@@ -134,10 +139,13 @@ class myGPXlab(toga.App):
         self.update_detail()
 
     async def on_running(self):
+        install_asyncio_handler(asyncio.get_running_loop())
         await self.restore_library()
         # Permite abrir ficheros desde la línea de comandos:
         #   briefcase dev -- ruta1.gpx ruta2.gpx coleccion.mgl
         args = [Path(a) for a in sys.argv[1:]]
+        if args:
+            log.info("Ficheros indicados al arrancar: %s", ", ".join(map(str, args)))
         for path in [a for a in args if a.suffix.lower() == f".{COLLECTION_EXT}"]:
             await self.import_collection(path)
         paths = [a for a in args if a.suffix.lower() == ".gpx"]
@@ -355,8 +363,8 @@ class myGPXlab(toga.App):
         try:
             save_library(self.library_file, data)
             prune_store(self.library_file, keep={t.track.sha256 for t in self.tracks.values()})
-        except OSError as exc:
-            print(f"No se pudo guardar la biblioteca: {exc}", file=sys.stderr)
+        except OSError:
+            log.exception("No se pudo guardar la biblioteca en %s", self.library_file)
 
     def _read_entry(self, entry: TrackEntry) -> GpxTrack:
         """Carga una ruta de la biblioteca: de su copia o, si no hay, del original."""
@@ -372,6 +380,7 @@ class myGPXlab(toga.App):
         return parse_gpx(raw, path=entry.source)
 
     async def restore_library(self) -> None:
+        log.info("Biblioteca: %s", self.library_file)
         data = load_library(self.library_file)
         self._restoring = True
         missing = []
@@ -381,8 +390,9 @@ class myGPXlab(toga.App):
             for entry in data.tracks:
                 try:
                     track = await asyncio.to_thread(self._read_entry, entry)
-                except (GpxError, OSError):
+                except (GpxError, OSError) as exc:
                     missing.append(Path(entry.source).name if entry.source else entry.uid)
+                    log.warning("No se pudo cargar la ruta %s (%s): %s", entry.uid, entry.source, exc)
                     continue
                 if entry.activity:
                     try:
@@ -401,6 +411,13 @@ class myGPXlab(toga.App):
                 self.set_collection(Path(data.collection))
         finally:
             self._restoring = False
+        log.info(
+            "Biblioteca cargada: %d carpeta(s), %d ruta(s), %d no encontrada(s)%s",
+            len(self.folders),
+            len(self.tracks),
+            len(missing),
+            f"; colección {self.collection_path}" if self.collection_path else "",
+        )
         # Guarda ya en el formato actual (copia los GPX de bibliotecas antiguas).
         self.save_library()
         if missing:
@@ -425,6 +442,7 @@ class myGPXlab(toga.App):
 
     def clear_all(self) -> None:
         """Quita todas las rutas y carpetas (para reemplazar por una colección)."""
+        log.info("Se quitan todas las rutas (%d) y carpetas (%d)", len(self.tracks), len(self.folders))
         self._restoring = True
         try:
             for track_id in list(self.tracks):
@@ -448,9 +466,11 @@ class myGPXlab(toga.App):
             await self.import_collection(Path(path))
 
     async def import_collection(self, path: Path) -> None:
+        log.info("Importando colección %s", path)
         try:
             result = await asyncio.to_thread(read_collection, path)
         except CollectionError as exc:
+            log.error("No se puede importar la colección %s: %s", path, exc)
             await self.main_window.dialog(
                 toga.ErrorDialog("No se puede importar la colección", f"{path.name}: {exc}")
             )
@@ -470,11 +490,26 @@ class myGPXlab(toga.App):
                 cancel_value=None,
             )
             if mode is None:
+                log.info("Importación de %s cancelada", path.name)
                 return
+            log.info("Importación de %s: modo %s", path.name, "añadir" if mode == "add" else "reemplazar")
             if mode == "replace":
                 self.clear_all()
 
         stats = self._apply_import(result, merge=(mode == "add"))
+        log.info(
+            "Colección %s importada: %d carpeta(s), %d ruta(s); %d carpeta(s) unidas, "
+            "%d ruta(s) repetidas; errores: %d carpeta(s), %d ruta(s)",
+            path.name,
+            stats["folders"],
+            stats["tracks"],
+            stats["merged"],
+            stats["skipped"],
+            len(result.folder_errors),
+            len(result.track_errors),
+        )
+        for error in result.folder_errors + result.track_errors:
+            log.warning("Error al importar %s: %s", path.name, error)
         if mode == "replace":
             self.set_collection(path)
         self.save_library()
@@ -594,7 +629,8 @@ class myGPXlab(toga.App):
         try:
             saved = await asyncio.to_thread(read_manifest, path)
             note = ""
-        except (OSError, CollectionError):
+        except (OSError, CollectionError) as exc:
+            log.warning("No se pudo leer %s para comparar: %s", path, exc)
             saved = None
             note = " (no se ha podido leer el fichero; se guardará entero de nuevo)"
         rows = compute_changes(
@@ -604,6 +640,7 @@ class myGPXlab(toga.App):
             activity_names={a.value: a.label for a in Activity},
         )
         if not rows:
+            log.info("Guardar colección %s: sin cambios", path.name)
             await self.main_window.dialog(
                 toga.InfoDialog("Guardar colección", f"No hay cambios respecto a «{path.name}».")
             )
@@ -618,6 +655,8 @@ class myGPXlab(toga.App):
         )
         if go:
             await self._write_collection(path)
+        else:
+            log.info("Guardar colección %s: cancelado (%d cambio(s) sin guardar)", path.name, len(rows))
 
     async def on_save_collection_as(self, widget=None, **kwargs):
         suggested = self.collection_path.name if self.collection_path else f"coleccion.{COLLECTION_EXT}"
@@ -638,10 +677,17 @@ class myGPXlab(toga.App):
         try:
             await asyncio.to_thread(write_collection, path, self.current_manifest())
         except OSError as exc:
+            log.exception("No se pudo guardar la colección %s", path)
             await self.main_window.dialog(
                 toga.ErrorDialog("No se pudo guardar la colección", f"{path.name}: {exc}")
             )
             return
+        log.info(
+            "Colección guardada en %s: %d carpeta(s), %d ruta(s)",
+            path,
+            len(self.folders),
+            len(self.tracks),
+        )
         self.set_collection(path)
         self.save_library()
 
@@ -686,6 +732,7 @@ class myGPXlab(toga.App):
         folder_id = max(self.folders, default=0) + 1
         folder = Folder(id=folder_id, name=self.unique_folder_name(NEW_FOLDER_NAME))
         self.add_folder(folder)
+        log.info("Carpeta creada: %s", folder.name)
         self.save_library()
         # Se muestra su ficha con el nombre listo para cambiarlo.
         self.select_folder(folder_id)
@@ -699,7 +746,10 @@ class myGPXlab(toga.App):
         if not name:
             self.folder_name_input.value = folder.name
             return
+        old_name = folder.name
         folder.name = self.unique_folder_name(name, exclude=folder.id)
+        if folder.name != old_name:
+            log.info("Carpeta renombrada: %s → %s", old_name, folder.name)
         self.folder_name_input.value = folder.name
         self.refresh_folder(folder.id)
         self.refresh_folder_choices()
@@ -714,6 +764,7 @@ class myGPXlab(toga.App):
         for loaded in [t for t in self.tracks.values() if t.folder_id == folder_id]:
             loaded.folder_id = None
             self.library_view.move_track(loaded.id, loaded.label, None)
+        log.info("Carpeta eliminada: %s", self.folders[folder_id].name)
         del self.folders[folder_id]
         self.library_view.remove_folder(folder_id)
         self.refresh_folder_choices()
@@ -729,6 +780,12 @@ class myGPXlab(toga.App):
         if loaded.folder_id == folder_id:
             return
         old = loaded.folder_id
+        log.info(
+            "Ruta %s movida: %s → %s",
+            loaded.track.name,
+            self.folders[old].name if old in self.folders else "(sin carpeta)",
+            self.folders[folder_id].name if folder_id is not None else "(sin carpeta)",
+        )
         loaded.folder_id = folder_id
         self.library_view.move_track(track_id, loaded.label, folder_id)
         self.refresh_folder(old)
@@ -780,11 +837,20 @@ class myGPXlab(toga.App):
             try:
                 track = await asyncio.to_thread(parse_gpx, path)
             except (GpxError, OSError) as exc:
+                log.warning("No se pudo abrir %s: %s", path, exc)
                 errors.append(f"{Path(path).name}: {exc}")
                 continue
             if existing := self.find_by_sha(track.sha256):
+                log.info("%s ya estaba abierta como «%s»", path, existing.track.name)
                 last_id = existing.id  # ya estaba abierta: solo se selecciona
                 continue
+            log.info(
+                "Ruta abierta: %s (%s, %.2f km, %d puntos)",
+                path,
+                track.name,
+                track.stats.distance_m / 1000,
+                len(track.points),
+            )
             last_id = self.add_track(
                 track, folder_id=folder_id, source=str(Path(path).resolve())
             )
@@ -830,8 +896,8 @@ class myGPXlab(toga.App):
         )
         try:
             store_gpx(self.library_file, track.sha256, track.raw)
-        except OSError as exc:
-            print(f"No se pudo guardar la copia del GPX: {exc}", file=sys.stderr)
+        except OSError:
+            log.exception("No se pudo guardar la copia del GPX de %s", track.name)
         self.tracks[loaded.id] = loaded
         self.library_view.add_track(loaded.id, loaded.label, folder_id)
         self.refresh_folder(folder_id)
@@ -848,6 +914,8 @@ class myGPXlab(toga.App):
         loaded = self.tracks.pop(track_id, None)
         if loaded is None:
             return
+        if not self._restoring:
+            log.info("Ruta quitada: %s", loaded.track.name)
         self.library_view.remove_track(track_id)
         self.refresh_folder(loaded.folder_id)
         self.map.remove_track(track_id)
@@ -1046,6 +1114,7 @@ class myGPXlab(toga.App):
 
 
 def main():
+    setup_logging()
     # Valores iguales a los de pyproject.toml. Briefcase los aporta como
     # metadatos del paquete, pero así la app también arranca con
     # `python -m myGPXlab` (p. ej. desde PyCharm) sin instalarla.
