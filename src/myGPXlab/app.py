@@ -36,6 +36,7 @@ from .collection import (
 )
 from .applog import install_asyncio_handler, setup_logging
 from .dialogs import ask
+from .foldertree import ancestors, can_move, descendants, path_name, walk
 from .icons import PALETTE, color_icon
 from .library import (
     Folder,
@@ -71,6 +72,7 @@ COLOR_NAMES = [
 ]
 
 NO_FOLDER_LABEL = "(Sin carpeta)"
+ROOT_FOLDER_LABEL = "(Ninguna: en la raíz)"
 NEW_FOLDER_NAME = "Nueva carpeta"
 
 IS_MOBILE = toga.platform.current_platform in {"iOS", "android"}
@@ -192,6 +194,8 @@ class myGPXlab(toga.App):
             on_activate=self.on_library_activate,
             on_drop_track=self.move_track,
             mobile=IS_MOBILE,
+            on_drop_folder=self.move_folder,
+            can_drop_folder=self.can_move_folder,
         )
 
         title = toga.Label("Rutas GPX", style=Pack(font_size=15, font_weight="bold", flex=1))
@@ -220,9 +224,9 @@ class myGPXlab(toga.App):
             children=[title, *buttons],
         )
         hint = (
-            "Arrastra las rutas a las carpetas."
+            "Arrastra rutas y carpetas a otras carpetas."
             if self.library_view.supports_drag
-            else "Cambia una ruta de carpeta desde su ficha."
+            else "Cambia rutas y carpetas de sitio desde su ficha."
         )
         self.hint_label = toga.Label(hint, style=Pack(font_size=10, color="#888888", margin_top=4))
 
@@ -276,6 +280,12 @@ class myGPXlab(toga.App):
             style=Pack(flex=1), on_confirm=self.on_rename_folder
         )
         self.folder_info = toga.Label("", style=Pack(margin_top=6, margin_bottom=6))
+        self.folder_parent_select = toga.Selection(
+            items=[{"name": ROOT_FOLDER_LABEL, "id": None}],
+            accessor="name",
+            on_change=self.on_folder_parent_change,
+            style=Pack(flex=1),
+        )
         self.folder_panel = toga.Box(
             style=Pack(direction="column"),
             children=[
@@ -287,11 +297,25 @@ class myGPXlab(toga.App):
                         toga.Button("Renombrar", on_press=self.on_rename_folder, style=Pack(margin_left=4)),
                     ],
                 ),
+                toga.Box(
+                    style=Pack(direction="row", align_items="center", margin_top=4),
+                    children=[
+                        toga.Label("Dentro de", style=Pack(width=70)),
+                        self.folder_parent_select,
+                    ],
+                ),
                 self.folder_info,
+                toga.Box(
+                    style=Pack(direction="row", margin_bottom=4),
+                    children=[
+                        toga.Button("Ver sus rutas en el mapa", on_press=self.on_fit_folder),
+                        toga.Box(style=Pack(flex=1)),
+                        toga.Button("Nueva subcarpeta", on_press=self.on_new_subfolder),
+                    ],
+                ),
                 toga.Box(
                     style=Pack(direction="row"),
                     children=[
-                        toga.Button("Ver sus rutas en el mapa", on_press=self.on_fit_folder),
                         toga.Box(style=Pack(flex=1)),
                         toga.Button("Eliminar carpeta", on_press=self.on_delete_folder),
                     ],
@@ -475,8 +499,9 @@ class myGPXlab(toga.App):
         self._restoring = True
         missing = []
         try:
-            for folder in data.folders:
-                self.add_folder(folder)
+            by_id = {f.id: f for f in data.folders}
+            for folder_id, _ in walk({f.id: f.parent for f in data.folders}):
+                self.add_folder(by_id[folder_id])
             for entry in data.tracks:
                 try:
                     track = await asyncio.to_thread(self._read_entry, entry)
@@ -537,7 +562,8 @@ class myGPXlab(toga.App):
         try:
             for track_id in list(self.tracks):
                 self.remove_track(track_id)
-            for folder_id in list(self.folders):
+            # De las más profundas a la raíz: cada carpeta se quita ya vacía.
+            for folder_id, _ in reversed(walk(self.folder_parents())):
                 self.library_view.remove_folder(folder_id)
                 del self.folders[folder_id]
         finally:
@@ -608,27 +634,41 @@ class myGPXlab(toga.App):
         await self._show_import_summary(path, result, stats)
 
     def _apply_import(self, result: ReadResult, merge: bool) -> dict[str, int]:
-        """Crea las carpetas y rutas leídas. Con `merge`, las carpetas con el
-        mismo nombre que una existente se juntan con ella y las rutas que ya
-        están (mismo contenido GPX) no se duplican."""
+        """Crea las carpetas y rutas leídas. Con `merge`, una carpeta con el
+        mismo nombre que una existente en el mismo sitio (misma carpeta padre)
+        se junta con ella, y las rutas que ya están (mismo contenido GPX) no se
+        duplican."""
         stats = {"folders": 0, "merged": 0, "tracks": 0, "skipped": 0}
-        folder_map: dict[str, int] = {}
-        by_name = {f.name.lower(): f for f in self.folders.values()}
+        folder_map: dict[str, int] = {}  # uid en la colección -> id en la app
         used_folder_uids = {f.uid for f in self.folders.values()}
         known_sha = {t.track.sha256 for t in self.tracks.values()}
         used_track_uids = {t.uid for t in self.tracks.values()}
 
         self._restoring = True
         try:
-            for cf in result.folders:
-                if merge and cf.name.lower() in by_name:
-                    folder_map[cf.uid] = by_name[cf.name.lower()].id
-                    stats["merged"] += 1
-                    continue
+            # Primero las carpetas padre, luego sus subcarpetas.
+            by_uid = {cf.uid: cf for cf in result.folders}
+            for uid, _ in walk({cf.uid: cf.parent for cf in result.folders}):
+                cf = by_uid[uid]
+                parent_id = folder_map.get(cf.parent) if cf.parent else None
+                if merge:
+                    same = next(
+                        (
+                            f
+                            for f in self.folders.values()
+                            if f.parent == parent_id and f.name.lower() == cf.name.lower()
+                        ),
+                        None,
+                    )
+                    if same is not None:
+                        folder_map[cf.uid] = same.id
+                        stats["merged"] += 1
+                        continue
                 folder = Folder(
                     id=max(self.folders, default=0) + 1,
-                    name=self.unique_folder_name(cf.name),
+                    name=self.unique_folder_name(cf.name, parent=parent_id),
                     uid=cf.uid if cf.uid not in used_folder_uids else new_uid(),
+                    parent=parent_id,
                 )
                 used_folder_uids.add(folder.uid)
                 self.add_folder(folder)
@@ -696,7 +736,16 @@ class myGPXlab(toga.App):
     def current_manifest(self) -> Manifest:
         """Lo que hay ahora en la app, con la estructura de una colección."""
         return Manifest(
-            folders=[CollectionFolder(uid=f.uid, name=f.name) for f in self.folders.values()],
+            folders=[
+                CollectionFolder(
+                    uid=self.folders[fid].uid,
+                    name=self.folders[fid].name,
+                    parent=self.folders[self.folders[fid].parent].uid
+                    if self.folders[fid].parent in self.folders
+                    else None,
+                )
+                for fid, _ in walk(self.folder_parents())
+            ],
             tracks=[
                 CollectionTrack(
                     uid=t.uid,
@@ -805,32 +854,66 @@ class myGPXlab(toga.App):
     # Carpetas
     # ------------------------------------------------------------------
 
+    def folder_parents(self) -> dict[int, int | None]:
+        return {f.id: f.parent for f in self.folders.values()}
+
+    def folder_path(self, folder_id: int | None) -> str:
+        """«Bici / Carretera»; NO_FOLDER_LABEL si no hay carpeta."""
+        if folder_id not in self.folders:
+            return NO_FOLDER_LABEL
+        names = {f.id: f.name for f in self.folders.values()}
+        return path_name(self.folder_parents(), names, folder_id)
+
+    def folder_tree_ids(self, folder_id: int) -> set[int]:
+        """La carpeta y todas sus subcarpetas."""
+        return {folder_id} | descendants(self.folder_parents(), folder_id)
+
+    def tracks_in(self, folder_id: int) -> list[LoadedTrack]:
+        """Rutas de la carpeta, incluidas las de sus subcarpetas."""
+        ids = self.folder_tree_ids(folder_id)
+        return [t for t in self.tracks.values() if t.folder_id in ids]
+
+    def _sorted_walk(self) -> list[tuple[int, int]]:
+        return walk(self.folder_parents(), sort_key=lambda fid: self.folders[fid].name.lower())
+
     def folder_label(self, folder: Folder) -> tuple[None, str]:
-        count = sum(1 for t in self.tracks.values() if t.folder_id == folder.id)
-        return None, f"📁 {folder.name}  ({count})"
+        # El número incluye las rutas de las subcarpetas.
+        return None, f"📁 {folder.name}  ({len(self.tracks_in(folder.id))})"
 
     def refresh_folder(self, folder_id: int | None) -> None:
-        if folder_id is not None and folder_id in self.folders:
-            self.library_view.update_folder(folder_id, self.folder_label(self.folders[folder_id]))
+        """Actualiza el rótulo de la carpeta y de las que la contienen."""
+        if folder_id is None or folder_id not in self.folders:
+            return
+        for fid in [folder_id, *ancestors(self.folder_parents(), folder_id)]:
+            if fid in self.folders:
+                self.library_view.update_folder(fid, self.folder_label(self.folders[fid]))
 
     def refresh_folder_choices(self) -> None:
         """Actualiza el desplegable "Carpeta" de la ficha de ruta."""
         self._updating_detail = True
         try:
             self.folder_select.items = [{"name": NO_FOLDER_LABEL, "id": None}] + [
-                {"name": f.name, "id": f.id}
-                for f in sorted(self.folders.values(), key=lambda f: f.name.lower())
+                {"name": self.folder_path(fid), "id": fid} for fid, _ in self._sorted_walk()
             ]
         finally:
             self._updating_detail = False
 
     def add_folder(self, folder: Folder) -> None:
+        if folder.parent not in self.folders:
+            folder.parent = None
         self.folders[folder.id] = folder
-        self.library_view.add_folder(folder.id, self.folder_label(folder))
+        self.library_view.add_folder(folder.id, self.folder_label(folder), folder.parent)
         self.refresh_folder_choices()
 
-    def unique_folder_name(self, base: str, exclude: int | None = None) -> str:
-        names = {f.name.lower() for f in self.folders.values() if f.id != exclude}
+    def unique_folder_name(
+        self, base: str, exclude: int | None = None, parent: int | None = None
+    ) -> str:
+        """Nombre sin repetir entre las carpetas hermanas (mismo padre)."""
+        names = {
+            f.name.lower()
+            for f in self.folders.values()
+            if f.id != exclude and f.parent == parent
+        }
         if base.lower() not in names:
             return base
         n = 2
@@ -839,10 +922,19 @@ class myGPXlab(toga.App):
         return f"{base} {n}"
 
     def on_new_folder(self, widget=None, **kwargs):
+        self._create_folder(parent=None)
+
+    def on_new_subfolder(self, widget=None, **kwargs):
+        if self.selected_folder_id in self.folders:
+            self._create_folder(parent=self.selected_folder_id)
+
+    def _create_folder(self, parent: int | None) -> None:
         folder_id = max(self.folders, default=0) + 1
-        folder = Folder(id=folder_id, name=self.unique_folder_name(NEW_FOLDER_NAME))
+        folder = Folder(
+            id=folder_id, name=self.unique_folder_name(NEW_FOLDER_NAME, parent=parent), parent=parent
+        )
         self.add_folder(folder)
-        log.info("Carpeta creada: %s", folder.name)
+        log.info("Carpeta creada: %s", self.folder_path(folder_id))
         self.save_library()
         # Se muestra su ficha con el nombre listo para cambiarlo.
         self.select_folder(folder_id)
@@ -857,7 +949,7 @@ class myGPXlab(toga.App):
             self.folder_name_input.value = folder.name
             return
         old_name = folder.name
-        folder.name = self.unique_folder_name(name, exclude=folder.id)
+        folder.name = self.unique_folder_name(name, exclude=folder.id, parent=folder.parent)
         if folder.name != old_name:
             log.info("Carpeta renombrada: %s → %s", old_name, folder.name)
         self.folder_name_input.value = folder.name
@@ -870,13 +962,20 @@ class myGPXlab(toga.App):
         folder_id = self.selected_folder_id
         if folder_id not in self.folders:
             return
-        # Las rutas de la carpeta no se borran: pasan a estar sueltas.
+        # Ni sus rutas ni sus subcarpetas se borran: suben un nivel.
+        parent = self.folders[folder_id].parent
+        log.info("Carpeta eliminada: %s", self.folder_path(folder_id))
+        for child in [f for f in self.folders.values() if f.parent == folder_id]:
+            child.parent = parent
+            child.name = self.unique_folder_name(child.name, exclude=child.id, parent=parent)
+            self.library_view.update_folder(child.id, self.folder_label(child))
+            self.library_view.move_folder(child.id, parent)
         for loaded in [t for t in self.tracks.values() if t.folder_id == folder_id]:
-            loaded.folder_id = None
-            self.library_view.move_track(loaded.id, loaded.label, None)
-        log.info("Carpeta eliminada: %s", self.folders[folder_id].name)
+            loaded.folder_id = parent
+            self.library_view.move_track(loaded.id, loaded.label, parent)
         del self.folders[folder_id]
         self.library_view.remove_folder(folder_id)
+        self.refresh_folder(parent)
         self.refresh_folder_choices()
         self.selected_folder_id = None
         self.save_library()
@@ -893,8 +992,8 @@ class myGPXlab(toga.App):
         log.info(
             "Ruta %s movida: %s → %s",
             loaded.track.name,
-            self.folders[old].name if old in self.folders else "(sin carpeta)",
-            self.folders[folder_id].name if folder_id is not None else "(sin carpeta)",
+            self.folder_path(old),
+            self.folder_path(folder_id),
         )
         loaded.folder_id = folder_id
         self.library_view.move_track(track_id, loaded.label, folder_id)
@@ -903,6 +1002,40 @@ class myGPXlab(toga.App):
         self.save_library()
         self.update_detail()
 
+    def can_move_folder(self, folder_id: int, parent_id: int | None) -> bool:
+        """¿Se puede meter la carpeta en `parent_id`? (no en sí misma ni en una
+        de sus subcarpetas)."""
+        return folder_id in self.folders and can_move(self.folder_parents(), folder_id, parent_id)
+
+    def move_folder(self, folder_id: int, parent_id: int | None) -> None:
+        """Mete la carpeta (con su contenido) dentro de otra, o en la raíz."""
+        folder = self.folders.get(folder_id)
+        if folder is None or folder.parent == parent_id:
+            return
+        if not self.can_move_folder(folder_id, parent_id):
+            log.warning(
+                "No se puede mover %s dentro de sí misma o de una de sus subcarpetas",
+                self.folder_path(folder_id),
+            )
+            return
+        old_parent = folder.parent
+        old_path = self.folder_path(folder_id)
+        folder.parent = parent_id
+        folder.name = self.unique_folder_name(folder.name, exclude=folder.id, parent=parent_id)
+        log.info("Carpeta movida: %s → %s", old_path, self.folder_path(folder_id))
+        self.library_view.update_folder(folder_id, self.folder_label(folder))
+        self.library_view.move_folder(folder_id, parent_id)
+        self.refresh_folder(old_parent)
+        self.refresh_folder(parent_id)
+        self.refresh_folder_choices()
+        self.save_library()
+        self.update_detail()
+
+    def on_folder_parent_change(self, widget, **kwargs):
+        if self._updating_detail or self.selected_folder_id is None or widget.value is None:
+            return
+        self.move_folder(self.selected_folder_id, widget.value.id)
+
     # ------------------------------------------------------------------
     # Estadísticas
     # ------------------------------------------------------------------
@@ -910,7 +1043,7 @@ class myGPXlab(toga.App):
     def refresh_stats(self) -> None:
         self.stats_view.update(
             compute_stats(
-                [(f.id, f.name) for f in self.folders.values()],
+                [(f.id, f.name, f.parent) for f in self.folders.values()],
                 [
                     (
                         t.folder_id,
@@ -941,7 +1074,9 @@ class myGPXlab(toga.App):
         self.library_view.collapse_all()
 
     def on_fit_folder(self, widget=None, **kwargs):
-        ids = [t.id for t in self.tracks.values() if t.folder_id == self.selected_folder_id]
+        if self.selected_folder_id not in self.folders:
+            return
+        ids = [t.id for t in self.tracks_in(self.selected_folder_id)]
         if ids:
             self.map.fit_tracks(ids)
             if self.option_container is not None:
@@ -1122,14 +1257,36 @@ class myGPXlab(toga.App):
         self._show_panel(self.folder_panel)
         if self.folder_name_input.value != folder.name:
             self.folder_name_input.value = folder.name
-        inside = [t for t in self.tracks.values() if t.folder_id == folder.id]
+        # Carpetas donde se puede meter: todas menos ella y sus subcarpetas.
+        excluded = self.folder_tree_ids(folder.id)
+        self._updating_detail = True
+        try:
+            self.folder_parent_select.items = [{"name": ROOT_FOLDER_LABEL, "id": None}] + [
+                {"name": self.folder_path(fid), "id": fid}
+                for fid, _ in self._sorted_walk()
+                if fid not in excluded
+            ]
+            for item in self.folder_parent_select.items:
+                if item.id == folder.parent:
+                    self.folder_parent_select.value = item
+                    break
+        finally:
+            self._updating_detail = False
+
+        inside = self.tracks_in(folder.id)
+        subfolders = len(excluded) - 1
         total = sum(t.track.stats.distance_m for t in inside)
         gain = sum(t.track.stats.gain_m for t in inside)
+        sub_text = (
+            f"{subfolders} subcarpeta{'s' if subfolders != 1 else ''} · " if subfolders else ""
+        )
         if inside:
             self.folder_info.text = (
-                f"{len(inside)} ruta{'s' if len(inside) != 1 else ''} · "
+                f"{sub_text}{len(inside)} ruta{'s' if len(inside) != 1 else ''} · "
                 f"{format_distance(total)} · ↗ {gain:.0f} m en total"
             )
+        elif subfolders:
+            self.folder_info.text = f"{sub_text}sin rutas."
         else:
             self.folder_info.text = (
                 "Carpeta vacía. Arrastra rutas hasta ella."

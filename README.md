@@ -19,13 +19,21 @@ Está hecha en Python 3.14 con [Toga](https://toga.beeware.org/) y se empaqueta 
 
 ### Carpetas
 
-- «Nueva carpeta» (⇧⌘N) crea una carpeta en la barra lateral. Las carpetas son de la
-  app, no del disco: los ficheros GPX no se mueven.
-- En macOS, las rutas se arrastran a una carpeta para colgarlas de ella; soltándolas
-  en el hueco libre de la lista salen de la carpeta. En iPhone (sin arrastre) se elige
-  la carpeta en la ficha de la ruta, en «Carpeta» (también disponible en macOS).
+- «Nueva carpeta» (⇧⌘N) crea una carpeta en la raíz de la barra lateral. Las carpetas
+  son de la app, no del disco: los ficheros GPX no se mueven.
+- **Subcarpetas**: las carpetas pueden estar unas dentro de otras, a cualquier
+  profundidad. «Nueva subcarpeta», en la ficha de una carpeta, crea una dentro de ella.
+- En macOS, las rutas y las carpetas se arrastran a otra carpeta para meterlas en ella;
+  soltándolas en el hueco libre de la lista pasan a la raíz. Una carpeta no se puede
+  soltar dentro de sí misma ni de una de sus subcarpetas. En iPhone (sin arrastre) se
+  elige en la ficha: «Carpeta» para una ruta y «Dentro de» para una carpeta (ambas
+  también disponibles en macOS).
+- El número junto a cada carpeta, su ficha, «Ver sus rutas en el mapa» y las estadísticas
+  cuentan también las rutas de sus subcarpetas.
 - Al seleccionar una carpeta se puede renombrar (o con doble clic sobre ella), ver sus
-  rutas en el mapa o eliminarla. Al eliminarla, sus rutas no se borran: quedan sueltas.
+  rutas en el mapa o eliminarla. Al eliminarla no se borra nada de lo que contiene: sus
+  rutas y subcarpetas suben un nivel. No puede haber dos carpetas con el mismo nombre
+  dentro de la misma carpeta (se numeran: «Nueva carpeta 2»).
 - Si hay una carpeta (o una ruta de una carpeta) seleccionada, los GPX que se abren
   se añaden a esa carpeta.
 
@@ -62,8 +70,9 @@ MYGPXLAB-COLLECTION 1 <N>          ← cabecera: versión y tamaño en bytes del
 
 En el índice, cada ruta indica su carpeta, color, actividad y visibilidad, y dónde está
 su GPX (`offset` y `length` en bytes desde el final del índice) con su huella `sha256`
-para detectar datos dañados. Las carpetas llevan un campo `parent` (de momento siempre
-`null`) para poder anidar carpetas más adelante sin cambiar de formato.
+para detectar datos dañados. Las carpetas llevan un campo `parent` con el `uid` de la carpeta que las
+contiene (`null` si están en la raíz). Al importar en modo «Añadir», una carpeta se junta
+con la que tenga el mismo nombre en el mismo sitio.
 
 ### Biblioteca
 
@@ -114,8 +123,9 @@ Los umbrales están en `src/myGPXlab/gpx.py` (`LINEAR_MIN_START_END_M`,
   (atajo ⌘E, también en el menú Visualización). Las estadísticas muestran, en lugar del
   mapa y el perfil, una tarjeta
   por carpeta con el número de rutas, la distancia y el desnivel totales y medios, la ruta
-  más larga y la de mayor desnivel. Las rutas sueltas van en «Sin carpeta» y al final hay
-  un total.
+  más larga y la de mayor desnivel. Cada carpeta suma también sus subcarpetas, que
+  aparecen debajo, con sangría y con su ruta completa («Bici / Carretera»). Las rutas
+  sueltas van en «Sin carpeta» y al final hay un total (cada ruta cuenta una sola vez).
 - El desnivel es el desnivel positivo acumulado. Las cifras se actualizan solas si se
   añaden, quitan o mueven rutas con la pantalla abierta.
 
@@ -139,6 +149,8 @@ El mapa necesita conexión a Internet: tanto Leaflet como las imágenes del mapa
 - `src/myGPXlab/mappanel.py`: mapa con Leaflet dentro de un `toga.WebView`
   (`toga.MapView` no sabe dibujar líneas).
 - `src/myGPXlab/profile.py`: perfil de elevación dibujado con `toga.Canvas`.
+- `src/myGPXlab/foldertree.py`: jerarquía de carpetas (subcarpetas, rutas «A / B»,
+  comprobación de que una carpeta no acabe dentro de sí misma).
 - `src/myGPXlab/slope.py`: detección de subidas y pendiente de cada tramo.
 - `src/myGPXlab/stats.py` y `statsview.py`: cálculo y pantalla de estadísticas por carpeta.
 - `src/myGPXlab/icons.py`: paleta de colores e iconos de color de la lista.

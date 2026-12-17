@@ -1,6 +1,7 @@
 """Biblioteca de la app: carpetas y rutas abiertas, guardadas en un JSON.
 
-Las carpetas son internas de la app (no son carpetas del disco). De cada GPX se
+Las carpetas son internas de la app (no son carpetas del disco) y pueden
+estar unas dentro de otras (campo `parent`). De cada GPX se
 guarda una copia exacta en `<datos>/gpx/<sha256>.gpx`, de modo que la app no
 depende de que el fichero original siga existiendo (y las rutas importadas de
 una colección .mgl, que no tienen fichero propio, también se conservan).
@@ -16,6 +17,8 @@ import os
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from .foldertree import sanitize_parents
 
 LIBRARY_FILENAME = "biblioteca.json"
 STORE_DIRNAME = "gpx"
@@ -35,6 +38,7 @@ class Folder:
     id: int
     name: str
     uid: str = field(default_factory=new_uid)
+    parent: int | None = None  # carpeta que la contiene (None = raíz)
 
 
 @dataclass
@@ -109,11 +113,21 @@ def load_library(path: Path) -> LibraryData:
     folders = []
     for f in raw.get("folders", []):
         try:
+            parent = f.get("parent")
             folders.append(
-                Folder(id=int(f["id"]), name=str(f["name"]), uid=str(f.get("uid") or new_uid()))
+                Folder(
+                    id=int(f["id"]),
+                    name=str(f["name"]),
+                    uid=str(f.get("uid") or new_uid()),
+                    parent=int(parent) if parent is not None else None,
+                )
             )
         except (KeyError, TypeError, ValueError):
             continue
+    # Padres que no existen o ciclos (fichero editado a mano): a la raíz.
+    fixed = sanitize_parents({f.id: f.parent for f in folders})
+    for f in folders:
+        f.parent = fixed[f.id]
     folder_ids = {f.id for f in folders}
 
     tracks = []

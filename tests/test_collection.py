@@ -116,3 +116,22 @@ def test_compute_changes_one_row_per_change(tmp_path):
     assert rows[0][1].startswith("Movida ")
     assert rows[1][1].startswith("Color ")
     assert rows[2][1].startswith("Ahora ")
+
+
+def test_subfolders_roundtrip_and_changes(tmp_path):
+    path = tmp_path / "c.mgl"
+    m = _manifest()
+    m.folders.append(CollectionFolder("f3", "Carretera", parent="f1"))
+    m.folders.append(CollectionFolder("f4", "Huérfana", parent="no-existe"))
+    write_collection(path, m)
+    result = read_collection(path)
+    parents = {f.name: f.parent for f in result.folders}
+    assert parents["Carretera"] == "f1"
+    assert parents["Huérfana"] is None  # padre que no existe: a la raíz
+
+    current = read_manifest(path)
+    for f in current.folders:
+        if f.uid == "f3":
+            f.parent = "f2"  # Carretera pasa de Bici a Montaña
+    rows = compute_changes(current, read_manifest(path))
+    assert ("📁 Montaña / Carretera", "Carpeta movida «Bici» → «Montaña»") in rows

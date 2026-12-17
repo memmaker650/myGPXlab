@@ -1,8 +1,9 @@
 """Estadísticas de las rutas agrupadas por carpeta.
 
 Para cada carpeta: número de rutas, distancia y desnivel totales, distancia y
-desnivel medios, la ruta más larga y la de mayor desnivel. Las rutas sueltas
-forman el grupo «Sin carpeta» y al final va el total de todas las rutas.
+desnivel medios, la ruta más larga y la de mayor desnivel. Una carpeta cuenta
+también las rutas de sus subcarpetas. Las rutas sueltas forman el grupo «Sin
+carpeta» y al final va el total de todas las rutas (cada una una sola vez).
 
 El desnivel es el desnivel positivo acumulado (lo que se sube).
 """
@@ -11,6 +12,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+
+from .foldertree import descendants, path_name, walk
 
 NO_FOLDER_NAME = "Sin carpeta"
 TOTAL_NAME = "Total"
@@ -29,6 +32,7 @@ class GroupStats:
     routes: list[RouteInfo] = field(default_factory=list)
     is_folder: bool = True
     is_total: bool = False
+    depth: int = 0  # nivel de la carpeta (0 = en la raíz)
 
     @property
     def count(self) -> int:
@@ -60,23 +64,31 @@ class GroupStats:
 
 
 def compute_stats(
-    folders: Iterable[tuple[int, str]],
+    folders: Iterable[tuple[int, str, int | None]],
     tracks: Iterable[tuple[int | None, RouteInfo]],
 ) -> list[GroupStats]:
     """Estadísticas por carpeta.
 
-    `folders` son pares (id, nombre) y `tracks` pares (id de carpeta o None,
-    ruta). Devuelve una fila por carpeta (por orden alfabético, también las
-    vacías), «Sin carpeta» si hay rutas sueltas y, al final, el total.
+    `folders` son tuplas (id, nombre, id de la carpeta padre o None) y
+    `tracks` pares (id de carpeta o None, ruta). Devuelve una fila por
+    carpeta, cada una seguida de sus subcarpetas y los hermanos por orden
+    alfabético (también las vacías), «Sin carpeta» si hay rutas sueltas y, al
+    final, el total. El nombre de cada carpeta lleva su ruta: «Bici / 2026».
     """
-    groups = {fid: GroupStats(name) for fid, name in folders}
+    folders = list(folders)
+    names = {fid: name for fid, name, _ in folders}
+    parents = {fid: parent for fid, _, parent in folders}
+    own: dict[int, list[RouteInfo]] = {fid: [] for fid in names}
     loose = GroupStats(NO_FOLDER_NAME, is_folder=False)
     total = GroupStats(TOTAL_NAME, is_folder=False, is_total=True)
     for folder_id, route in tracks:
-        groups.get(folder_id, loose).routes.append(route)
+        own.get(folder_id, loose.routes).append(route)
         total.routes.append(route)
 
-    result = sorted(groups.values(), key=lambda g: g.name.lower())
+    result = []
+    for fid, depth in walk(parents, sort_key=lambda f: names[f].lower()):
+        routes = own[fid] + [r for sub in descendants(parents, fid) for r in own[sub]]
+        result.append(GroupStats(path_name(parents, names, fid), routes, depth=depth))
     if loose.routes:
         result.append(loose)
     result.append(total)

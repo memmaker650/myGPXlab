@@ -56,3 +56,23 @@ def test_store_and_prune(tmp_path):
     prune_store(lib, keep={"aaa"})
     assert store_file(lib, "aaa").read_bytes() == b"<gpx/>"
     assert not store_file(lib, "bbb").exists()
+
+
+def test_folder_parents_saved_and_sanitized(tmp_path):
+    from myGPXlab.library import Folder, LibraryData, load_library, save_library
+
+    path = tmp_path / "biblioteca.json"
+    data = LibraryData(
+        folders=[
+            Folder(1, "Bici"),
+            Folder(2, "Carretera", parent=1),
+            Folder(3, "Rota", parent=42),
+            Folder(4, "A", parent=5),
+            Folder(5, "B", parent=4),
+        ]
+    )
+    save_library(path, data)
+    loaded = {f.id: f.parent for f in load_library(path).folders}
+    assert loaded[2] == 1
+    assert loaded[3] is None
+    assert None in (loaded[4], loaded[5])

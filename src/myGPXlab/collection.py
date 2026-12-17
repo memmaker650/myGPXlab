@@ -11,8 +11,8 @@ En el índice, cada ruta indica dónde está su GPX dentro de la zona de datos
 y su huella `sha256`, que sirve para detectar ficheros dañados. Los GPX se
 guardan exactamente como eran (con toda su información, extensiones incluidas).
 
-Las carpetas tienen campo `parent` (de momento siempre null) para poder
-anidar carpetas en el futuro sin cambiar de formato.
+Las carpetas tienen campo `parent`: el uid de la carpeta que las contiene, o
+null si están en la raíz (subcarpetas).
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
+
+from .foldertree import path_name, sanitize_parents
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -176,6 +178,10 @@ def _parse_folders(index: dict, result: ReadResult | None) -> list[CollectionFol
             continue
         seen.add(uid)
         folders.append(CollectionFolder(uid=uid, name=name.strip(), parent=_str(f.get("parent"))))
+    # Subcarpetas: un padre que no existe (o un ciclo) deja la carpeta en la raíz.
+    fixed = sanitize_parents({f.uid: f.parent for f in folders})
+    for f in folders:
+        f.parent = fixed[f.uid]
     return folders
 
 
@@ -279,19 +285,37 @@ def compute_changes(
     # --- Carpetas ---
     old_folders = {f.uid: f for f in saved.folders}
     new_folders = {f.uid: f for f in current.folders}
-    for uid, f in new_folders.items():
-        if uid not in old_folders:
-            rows.append((f"📁 {f.name}", "Carpeta nueva"))
-        elif old_folders[uid].name != f.name:
-            rows.append((f"📁 {f.name}", f"Carpeta renombrada (antes «{old_folders[uid].name}»)"))
-    for uid, f in old_folders.items():
-        if uid not in new_folders:
-            rows.append((f"📁 {f.name}", "Carpeta eliminada"))
+    old_parents = {u: f.parent for u, f in old_folders.items()}
+    new_parents = {u: f.parent for u, f in new_folders.items()}
+    old_names = {u: f.name for u, f in old_folders.items()}
+    new_names = {u: f.name for u, f in new_folders.items()}
 
     def folder_name(manifest_folders: dict, uid: str | None) -> str:
         if uid is None or uid not in manifest_folders:
             return "(sin carpeta)"
-        return f"«{manifest_folders[uid].name}»"
+        if manifest_folders is old_folders:
+            return f"«{path_name(old_parents, old_names, uid)}»"
+        return f"«{path_name(new_parents, new_names, uid)}»"
+
+    for uid, f in new_folders.items():
+        label = f"📁 {path_name(new_parents, new_names, uid)}"
+        if uid not in old_folders:
+            rows.append((label, "Carpeta nueva"))
+            continue
+        old = old_folders[uid]
+        if old.name != f.name:
+            rows.append((label, f"Carpeta renombrada (antes «{old.name}»)"))
+        if old.parent != f.parent:
+            rows.append(
+                (
+                    label,
+                    f"Carpeta movida {folder_name(old_folders, old.parent).replace('(sin carpeta)', '(raíz)')}"
+                    f" → {folder_name(new_folders, f.parent).replace('(sin carpeta)', '(raíz)')}",
+                )
+            )
+    for uid, f in old_folders.items():
+        if uid not in new_folders:
+            rows.append((f"📁 {path_name(old_parents, old_names, uid)}", "Carpeta eliminada"))
 
     # --- Rutas ---
     old_by_uid = {t.uid: t for t in saved.tracks if t.uid}

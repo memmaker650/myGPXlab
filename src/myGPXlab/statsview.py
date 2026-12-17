@@ -15,6 +15,7 @@ from .stats import GroupStats
 CAPTION = "#8a8a8a"
 VALUE_FONT_SIZE = 17
 TILE_WIDTH = 150
+SUBFOLDER_INDENT = 28
 
 
 def format_gain(meters: float) -> str:
@@ -69,7 +70,9 @@ def _card(group: GroupStats) -> toga.Box:
                 style=Pack(margin_bottom=3),
             )
         )
-    return toga.Box(style=Pack(direction="column", margin=(12, 4, 12, 4)), children=children)
+    # Las subcarpetas, con sangría según su nivel.
+    indent = 4 + SUBFOLDER_INDENT * group.depth
+    return toga.Box(style=Pack(direction="column", margin=(12, 4, 12, indent)), children=children)
 
 
 class StatsView:
@@ -96,7 +99,7 @@ class StatsView:
         total = groups[-1] if groups else None
         n = total.count if total else 0
         self.subtitle.text = (
-            f"{folders} carpeta(s) y {n} ruta(s). "
+            f"{folders} carpeta(s) y {n} ruta(s). Cada carpeta incluye sus subcarpetas. "
             "El desnivel es lo que se sube (desnivel positivo acumulado)."
         )
         self.cards.clear()
