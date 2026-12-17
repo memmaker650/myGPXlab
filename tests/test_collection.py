@@ -88,7 +88,7 @@ def test_compute_changes(tmp_path):
     rows = dict(compute_changes(current, read_manifest(path)))
     assert rows["📁 Sierra"].startswith("Carpeta renombrada")
     assert rows["📁 Nueva"] == "Carpeta nueva"
-    assert "movida «Bici» → «Sierra»" in rows["Vuelta"]
+    assert rows["Vuelta"] == "Movida «Bici» → «Sierra»"
     assert rows["Senderismo"] == "Ruta eliminada"
     assert rows["Otra"] == "Ruta nueva"
 
@@ -102,3 +102,17 @@ def test_sample_collection_imports_cleanly():
     result = read_collection(DATA / "ejemplo.mgl")
     assert not result.folder_errors and not result.track_errors
     assert len(result.folders) == 2 and len(result.tracks) == 3
+
+
+def test_compute_changes_one_row_per_change(tmp_path):
+    path = tmp_path / "c.mgl"
+    write_collection(path, _manifest())
+    current = read_manifest(path)
+    current.tracks[0].folder = "f2"
+    current.tracks[0].color = "#000000"
+    current.tracks[0].visible = not current.tracks[0].visible
+    rows = [r for r in compute_changes(current, read_manifest(path)) if r[0] == "Vuelta"]
+    assert len(rows) == 3
+    assert rows[0][1].startswith("Movida ")
+    assert rows[1][1].startswith("Color ")
+    assert rows[2][1].startswith("Ahora ")

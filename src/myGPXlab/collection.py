@@ -305,25 +305,25 @@ def compute_changes(
         matched.add(id(old))
         changes = []
         if old.sha256 and t.sha256 and old.sha256 != t.sha256:
-            changes.append("datos GPX distintos")
+            changes.append("Datos GPX distintos")
         old_folder = folder_name(old_folders, old.folder)
         new_folder = folder_name(new_folders, t.folder)
         if old_folder != new_folder:
-            changes.append(f"movida {old_folder} → {new_folder}")
+            changes.append(f"Movida {old_folder} → {new_folder}")
         if old.color != t.color:
             changes.append(
-                f"color {color_names.get(old.color or '', old.color or '—')}"
+                f"Color {color_names.get(old.color or '', old.color or '—')}"
                 f" → {color_names.get(t.color or '', t.color or '—')}"
             )
         if old.activity != t.activity:
             changes.append(
-                f"actividad {activity_names.get(old.activity or '', old.activity or '—')}"
+                f"Actividad {activity_names.get(old.activity or '', old.activity or '—')}"
                 f" → {activity_names.get(t.activity or '', t.activity or '—')}"
             )
         if old.visible != t.visible:
-            changes.append("ahora visible" if t.visible else "ahora oculta")
-        if changes:
-            rows.append((t.name, "Modificada: " + "; ".join(changes)))
+            changes.append("Ahora visible" if t.visible else "Ahora oculta")
+        # Un cambio por fila, para que quepa en la tabla.
+        rows.extend((t.name, change) for change in changes)
     for t in saved.tracks:
         if id(t) not in matched:
             rows.append((t.name or t.file or "Ruta", "Ruta eliminada"))

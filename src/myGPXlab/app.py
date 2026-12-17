@@ -682,7 +682,9 @@ class myGPXlab(toga.App):
         go = await ask(
             self,
             "Guardar colección",
-            f"Cambios respecto a «{path.name}»{note}: {len(rows)}.\n¿Quieres guardarlos?",
+            f"Colección «{path.name}»{note}\n\n"
+            f"{OK_MARK}{len(rows)} cambio(s) respecto al fichero\n\n"
+            "¿Quieres guardarlos?",
             buttons=[("Cancelar", False), ("Guardar", True)],
             cancel_value=False,
             rows=rows,
