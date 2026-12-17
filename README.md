@@ -207,6 +207,34 @@ Tests:
 PYTHONPATH=src python3 -m pytest tests
 ```
 
+## Generar una versión (.dmg)
+
+`scripts/release.sh` genera el instalador de macOS de una versión a partir de su tag:
+
+```bash
+git tag v0.3                                   # el tag marca el código de la versión
+./scripts/release.sh v0.3                      # → dist/myGPXlab-0.3.0.dmg
+```
+
+- El número de versión sale del tag (`v0.3` → `0.3.0`, `v1.2.1` → `1.2.1`) y se pone en
+  `pyproject.toml` antes de empaquetar.
+- Se compila una copia del repositorio en ese tag (`git worktree` temporal): se empaqueta
+  exactamente lo que hay en el tag aunque tengas cambios sin commitear, y ni tu carpeta
+  de trabajo ni tu `pyproject.toml` se tocan. No hace commits.
+- Antes de empaquetar pasa los tests (`--skip-tests` para saltarlos).
+- Por defecto firma «ad hoc»: la app funciona en este Mac. Para distribuirla hace falta un
+  certificado «Developer ID Application» de Apple: `--identity "Developer ID Application: …"`
+  firma y notariza.
+- Todo se crea desde cero a partir del tag: el código, los recursos y el icono son los
+  del tag. El script comprueba que el icono empaquetado es `icons/mygpxlab.icns` y avisa
+  si el SVG del icono se cambió después de generar los iconos (falta
+  `./icons/build_icons.sh`).
+- `--install` instala además la app en `/Applications` (sustituye la que haya) y pide a
+  macOS que refresque su icono. Si tras instalar a mano una versión nueva el Finder o el
+  Dock siguen mostrando el icono antiguo, es la caché de iconos de macOS (`killall Dock`).
+- Otras opciones: `--dry-run` (comprueba el tag y la versión sin compilar), `--force`
+  (sobrescribe un .dmg ya generado) y `--keep` (conserva la copia temporal).
+
 ## Limitaciones conocidas
 
 - Si seleccionas una ruta haciendo clic en el mapa, la ficha y el perfil cambian, pero la
