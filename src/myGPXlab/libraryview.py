@@ -30,6 +30,7 @@ class TreeLibraryView:
     """Árbol de carpetas y rutas (macOS y demás escritorios)."""
 
     supports_drag = False
+    supports_collapse = True
 
     def __init__(
         self,
@@ -57,6 +58,11 @@ class TreeLibraryView:
             self.supports_drag = True
         else:
             self.widget = toga.Tree(**kwargs)
+
+    def collapse_all(self) -> None:
+        """Pliega todas las carpetas: solo quedan a la vista las carpetas
+        y las rutas sueltas."""
+        self.widget.collapse()
 
     # -- eventos ---------------------------------------------------------------
 
@@ -122,6 +128,10 @@ class FlatLibraryView:
     """Lista plana para iPhone: cada carpeta seguida de sus rutas."""
 
     supports_drag = False
+    supports_collapse = False  # lista plana: no hay nada que plegar
+
+    def collapse_all(self) -> None:
+        pass
 
     def __init__(
         self,

@@ -77,6 +77,14 @@ IS_MOBILE = toga.platform.current_platform in {"iOS", "android"}
 log = logging.getLogger("myGPXlab.app")
 
 
+def _set_tooltip(widget: toga.Widget, text: str) -> None:
+    """Texto de ayuda al pasar el ratón (Toga no lo ofrece; solo en macOS)."""
+    try:
+        widget._impl.native.toolTip = text
+    except AttributeError:
+        pass
+
+
 @dataclass
 class LoadedTrack:
     id: int
@@ -159,19 +167,37 @@ class myGPXlab(toga.App):
     # ------------------------------------------------------------------
 
     def build_sidebar(self) -> toga.Box:
-        title = toga.Label("Rutas GPX", style=Pack(font_size=15, font_weight="bold", flex=1))
-        open_btn = toga.Button("Abrir…", on_press=self.on_open)
-        folder_btn = toga.Button("Nueva carpeta", on_press=self.on_new_folder, style=Pack(margin_left=4))
-        header = toga.Box(
-            style=Pack(direction="row", align_items="center", margin_bottom=8),
-            children=[title, open_btn, folder_btn],
-        )
-
         self.library_view = create_library_view(
             on_select=self.on_library_select,
             on_activate=self.on_library_activate,
             on_drop_track=self.move_track,
             mobile=IS_MOBILE,
+        )
+
+        title = toga.Label("Rutas GPX", style=Pack(font_size=15, font_weight="bold", flex=1))
+        buttons: list[toga.Widget] = []
+        if self.library_view.supports_collapse:
+            # Como «Collapse All» de Eclipse: pliega todas las carpetas.
+            collapse_btn = toga.Button(
+                "−",
+                on_press=self.on_collapse_all,
+                style=Pack(
+                    width=32,
+                    margin_right=4,
+                    background_color="#1e6fd9",
+                    color="#ffffff",
+                    font_weight="bold",
+                ),
+            )
+            _set_tooltip(collapse_btn, "Plegar todas las carpetas")
+            buttons.append(collapse_btn)
+        buttons.append(toga.Button("Abrir…", on_press=self.on_open))
+        buttons.append(
+            toga.Button("Nueva carpeta", on_press=self.on_new_folder, style=Pack(margin_left=4))
+        )
+        header = toga.Box(
+            style=Pack(direction="row", align_items="center", margin_bottom=8),
+            children=[title, *buttons],
         )
         hint = (
             "Arrastra las rutas a las carpetas."
@@ -792,6 +818,9 @@ class myGPXlab(toga.App):
         self.refresh_folder(folder_id)
         self.save_library()
         self.update_detail()
+
+    def on_collapse_all(self, widget=None, **kwargs):
+        self.library_view.collapse_all()
 
     def on_fit_folder(self, widget=None, **kwargs):
         ids = [t.id for t in self.tracks.values() if t.folder_id == self.selected_folder_id]
